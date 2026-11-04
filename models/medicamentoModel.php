@@ -20,7 +20,8 @@ class medicamentoModel extends mainModel
                 vd_id,
                 pr_id,
                 med_descripcion,
-                med_codigo_barras
+                med_codigo_barras,
+                med_codigo_sin
             ) VALUES (
                 :Nombre,
                 :Principio,
@@ -31,7 +32,8 @@ class medicamentoModel extends mainModel
                 :Via,
                 :Proveedor,
                 :Descripcion,
-                :CodigoBarras
+                :CodigoBarras,
+                :CodigoSin
             )
         ");
         $sql->bindParam(":Nombre", $datos['Nombre']);
@@ -44,6 +46,7 @@ class medicamentoModel extends mainModel
         $sql->bindParam(":Proveedor", $datos['Proveedor']);
         $sql->bindParam(":Descripcion", $datos['Descripcion']);
         $sql->bindParam(":CodigoBarras", $datos['CodigoBarras']);
+        $sql->bindParam(":CodigoSin", $datos['CodigoSin']);
 
         $sql->execute();
         return $sql;
@@ -62,7 +65,8 @@ class medicamentoModel extends mainModel
                 ff_id = :Forma,
                 vd_id = :Via,
                 pr_id = :Proveedor,
-                med_codigo_barras = :CodigoBarras
+                med_codigo_barras = :CodigoBarras,
+                med_codigo_sin = :CodigoSin
             WHERE med_id = :Id
         ");
 
@@ -76,6 +80,7 @@ class medicamentoModel extends mainModel
         $sql->bindParam(":Via", $datos['Via']);
         $sql->bindParam(":Proveedor", $datos['Proveedor']);
         $sql->bindParam(":CodigoBarras", $datos['CodigoBarras']);
+        $sql->bindParam(":CodigoSin", $datos['CodigoSin']);
         $sql->bindParam(":Id", $datos['Id']);
 
         return $sql->execute();

@@ -1,5 +1,5 @@
 <?php
-if (!in_array($_SESSION['rol_smp'], [1, 2])) {
+if (!in_array($_SESSION['rol_smp'], [1])) {
 ?>
     <div style="text-align: center; padding: 60px;">
         <h2><ion-icon name="lock-closed-outline"></ion-icon> Acceso Denegado</h2>
@@ -291,6 +291,11 @@ if ($sucursal_elegida > 0) {
                 max-width: 110px;
                 text-align: right;
             }
+            .tabla-lotes input.cantidad[readonly] {
+                background: #f1f3f4;
+                color: #5f6368;
+                cursor: not-allowed;
+            }
         `;
         document.head.appendChild(estiloLectura);
 
@@ -318,6 +323,7 @@ if ($sucursal_elegida > 0) {
             { id: 'nombre', etiqueta: 'Nombre químico' },
             { id: 'principio', etiqueta: 'Principio activo' },
             { id: 'codigo', etiqueta: 'Código de barras' },
+            { id: 'codigo_sin', etiqueta: 'Código producto SIN', esSelect: true },
             { id: 'proveedor_id', etiqueta: 'Proveedor', esSelect: true },
             { id: 'ff_id', etiqueta: 'Forma farmacéutica', esSelect: true },
             { id: 'uf_id', etiqueta: 'Uso farmacológico', esSelect: true },
@@ -391,7 +397,8 @@ if ($sucursal_elegida > 0) {
             try {
                 const datos = await pedir({
                     accion: 'buscar_medicamentos',
-                    termino: termino
+                    termino: termino,
+                    sucursal_id: SUCURSAL_ID
                 });
 
                 if (datos.error) {
@@ -499,7 +506,8 @@ if ($sucursal_elegida > 0) {
             try {
                 const datos = await pedir({
                     accion: 'obtener_detalles',
-                    medicamento_id: medicamentoId
+                    medicamento_id: medicamentoId,
+                    sucursal_id: SUCURSAL_ID
                 });
 
                 if (datos.error) {
@@ -519,6 +527,7 @@ if ($sucursal_elegida > 0) {
                 const formas = listas.formas || [];
                 const usos = listas.usos || [];
                 const vias = listas.vias || [];
+                const codigos_siat = listas.codigos_siat || [];
                 const sinInventario = !SUCURSAL_ID;
 
                 const opcion = (lista, campoId, campoNombre, seleccionado, vacio) => {
@@ -563,6 +572,15 @@ if ($sucursal_elegida > 0) {
                                     <label class="fl">Proveedor</label>
                                     <select class="sel" id="proveedor_id">
                                         ${opcion(proveedores, 'pr_id', 'pr_razon_social', medicamento.pr_id, { valor: 0, texto: 'Sin Proveedor' })}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="fr">
+                                <div class="fg">
+                                    <label class="fl">Código Producto SIN (SIAT)</label>
+                                    <select class="sel" id="codigo_sin">
+                                        ${opcion(codigos_siat, 'pro_codigo', 'pro_descripcion', medicamento.med_codigo_sin, { valor: '', texto: 'Sin código SIN' })}
                                     </select>
                                 </div>
                             </div>
@@ -621,14 +639,20 @@ if ($sucursal_elegida > 0) {
 
             if (lotes.length > 0) {
                 lotes.forEach(lote => {
-                    /* Solo tres campos son editables: las dos cantidades actuales
-                       y el vencimiento. El numero de lote y los factores de
-                       conversion se muestran como texto porque el usuario no debe
-                       poder cambiarlos desde aqui: definien que significa una caja
-                       para ese medicamento, y editarlos descoloca la valoracion
-                       del balance sin que nadie lo note.
+                    /* Dos campos son editables: las unidades actuales y el
+                       vencimiento. Las cajas actuales no: se calculan solas a
+                       partir de las unidades con la misma regla FLOOR que usan
+                       Venta y Devolucion (cajas = piso de unidades /
+                       unidades_por_caja), asi el lote nunca guarda una
+                       relacion inconsistente entre cajas y unidades.
 
-                       Los tres campos de solo lectura viajan como atributos de la
+                       El numero de lote y los factores de conversion se muestran
+                       como texto porque el usuario no debe poder cambiarlos desde
+                       aqui: definien que significa una caja para ese medicamento,
+                       y editarlos descoloca la valoracion del balance sin que
+                       nadie lo note.
+
+                       Los campos de solo lectura viajan como atributos de la
                        fila porque el guardado los sigue mandando al servidor: no
                        se editan aqui, pero el UPDATE los reescribe y no pueden
                        llegar vacios. */
@@ -640,7 +664,7 @@ if ($sucursal_elegida > 0) {
                             <td class="solo-lectura">${escaparHtml(lote.lm_numero_lote)}</td>
                             <td class="solo-lectura">${lote.lm_cant_caja}</td>
                             <td class="solo-lectura">${lote.lm_cant_unidad}</td>
-                            <td><input type="number" class="inp cantidad lote-input" data-lote-id="${lote.lm_id}" data-field="cant_actual_cajas" value="${lote.lm_cant_actual_cajas}" min="0"></td>
+                            <td><input type="number" class="inp cantidad lote-input" data-lote-id="${lote.lm_id}" data-field="cant_actual_cajas" value="${lote.lm_cant_actual_cajas}" min="0" readonly></td>
                             <td><input type="number" class="inp cantidad lote-input" data-lote-id="${lote.lm_id}" data-field="cant_actual_unidades" value="${lote.lm_cant_actual_unidades}" min="0"></td>
                             <td><input type="date" class="inp lote-input" data-lote-id="${lote.lm_id}" data-field="fecha_vencimiento" value="${escaparHtml(lote.lm_fecha_vencimiento)}"></td>
                             <td class="buttons">
@@ -704,6 +728,35 @@ if ($sucursal_elegida > 0) {
                 break;
         }
     });
+
+    /* Calculo rapido: al escribir en "Unidades Actuales" se recalculan las cajas
+       completas con la misma formula que usan Venta y Devolucion
+       (cajas = piso de unidades / unidades_por_caja). El factor por lote viaja
+       en data-lote-unidad de la fila. */
+    edicionContainer.addEventListener('input', function (ev) {
+        const input = ev.target.closest('.lote-input[data-field="cant_actual_unidades"]');
+        if (!input) return;
+
+        const fila = input.closest('tr[data-lote-id]');
+        if (!fila) return;
+
+        recalcularCajas(fila, input.value);
+    });
+
+    /* Pone en el input de cajas las completas que representan las unidades
+       dadas. Unidades que no sean numero valido se toman como 0. Devuelve
+       las cajas calculadas por si el guardado quiere usarlas. */
+    function recalcularCajas(fila, unidades) {
+        const unidadesPorCaja = Number(fila.dataset.loteUnidad) || 1;
+        const cajas = Math.floor((Number(unidades) || 0) / unidadesPorCaja);
+
+        const inputCajas = fila.querySelector('.lote-input[data-field="cant_actual_cajas"]');
+        if (inputCajas) {
+            inputCajas.value = cajas;
+        }
+
+        return cajas;
+    }
 
     async function guardarMedicamento(boton) {
         const actual = leerCamposMedicamento();
@@ -780,6 +833,13 @@ if ($sucursal_elegida > 0) {
         };
 
         const filaLote = document.querySelector(`tr[data-lote-id="${lote_id}"]`);
+
+        /* Las cajas se recalculan antes de enviar, por si el usuario nunca toco
+           ese campo (hoy es de solo lectura) y el lote venia con una relacion
+           inconsistente entre cajas y unidades cargada de la base. */
+        if (filaLote) {
+            recalcularCajas(filaLote, valor('cant_actual_unidades'));
+        }
 
         if (boton) boton.disabled = true;
 

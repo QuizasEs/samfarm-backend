@@ -262,6 +262,7 @@ class inventarioController extends inventarioModel
                     'numero_lote' => $lote['lm_numero_lote'],
                     'unidades' => $lote['lm_cant_actual_unidades'],
                     'precio' => $lote['lm_precio_venta'],
+                    'precio_lista' => $lote['lm_costo_lista'],
                     'vencimiento' => $lote['lm_fecha_vencimiento'],
                     'estado' => ucfirst($lote['lm_estado']),
                     'dias_vencer' => $lote['dias_para_vencer'],
@@ -672,6 +673,188 @@ class inventarioController extends inventarioModel
         }
     }
 
+    /**
+     * Informe de reabastecimiento (solo administradores)
+     * Agrupa por proveedor los medicamentos con stock bajo mínimo
+     * o próximos a vencer, sugiriendo cantidad a reabastecer
+     * Se exporta a Excel (mainModel::generar_excel_reporte) para que
+     * las columnas no se sobrepongan con grandes volúmenes de datos
+     */
+    public function exportar_reabastecimiento_controller()
+    {
+        $rol_usuario = $_SESSION['rol_smp'] ?? 0;
+
+        // Solo administradores pueden generar el informe
+        if ($rol_usuario != 1) {
+            echo "Acceso denegado: solo los administradores pueden generar el informe de reabastecimiento.";
+            return;
+        }
+
+        $dias_vencimiento = 90;
+
+        // Filtro opcional de sucursal (selector de la vista)
+        $su_id = null;
+        $sucursal_nombre = 'Todas las Sucursales';
+        $f3 = isset($_GET['select3']) ? $_GET['select3'] : '';
+        if ($f3 !== '' && is_numeric($f3) && (int)$f3 > 0) {
+            $su_id = (int)$f3;
+            try {
+                $stmt_su = mainModel::conectar()->prepare("SELECT su_nombre FROM sucursales WHERE su_id = :su_id");
+                $stmt_su->bindParam(':su_id', $su_id, PDO::PARAM_INT);
+                $stmt_su->execute();
+                $dato_su = $stmt_su->fetch(PDO::FETCH_ASSOC);
+                $sucursal_nombre = $dato_su ? $dato_su['su_nombre'] : 'Sucursal ID ' . $su_id;
+            } catch (PDOException $e) {
+                error_log("Error obteniendo nombre de sucursal: " . $e->getMessage());
+            }
+        }
+
+        try {
+            $stmt = self::informe_reabastecimiento_model($su_id, $dias_vencimiento);
+            $datos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            if (empty($datos)) {
+                echo "No hay medicamentos que requieran reabastecimiento (stock bajo mínimo ni próximos a vencer).";
+                return;
+            }
+
+            $info_superior = [
+                'Sucursal' => $sucursal_nombre,
+                'Productos a reabastecer' => count($datos),
+                'Vencimiento' => 'Dentro de ' . $dias_vencimiento . ' días',
+                'Generado' => date('d/m/Y H:i:s'),
+                'Usuario' => $_SESSION['nombre_smp'] ?? 'Sistema'
+            ];
+
+            // Encabezados planos: cada clave es una columna de las filas
+            // (contrato de mainModel::generar_excel_reporte)
+            $headers = [
+                'PROVEEDOR',
+                'MEDICAMENTO',
+                'SUCURSAL',
+                'STOCK (UDS)',
+                'MÍNIMO',
+                'MÁXIMO',
+                'SUGERIDO',
+                'MOTIVO',
+                'F. VENCIMIENTO'
+            ];
+
+            $filas = [];
+            $proveedor_actual = null;
+            $subtotal_sugerido = 0;
+            $subtotal_productos = 0;
+            $total_sugerido = 0;
+            $total_productos = 0;
+            $total_vencimiento = 0;
+
+            foreach ($datos as $row) {
+                // Cambio de proveedor: agregar fila de subtotal
+                if ($proveedor_actual !== null && $row['proveedor'] !== $proveedor_actual) {
+                    $filas[] = self::fila_subtotal_reabastecimiento($proveedor_actual, $subtotal_productos, $subtotal_sugerido);
+                    $subtotal_sugerido = 0;
+                    $subtotal_productos = 0;
+                }
+                $proveedor_actual = $row['proveedor'];
+
+                // Motivo de inclusión en el informe
+                $motivos = [];
+                if ($row['inv_total_unidades'] == 0) {
+                    $motivos[] = 'Agotado';
+                } elseif ($row['inv_minimo'] > 0 && $row['inv_total_unidades'] < $row['inv_minimo']) {
+                    $motivos[] = 'Bajo stock';
+                }
+                if (!empty($row['proximo_vencimiento'])) {
+                    $motivos[] = 'Vence pronto';
+                }
+
+                // Máximo sin configurar: se indica en texto (el helper lo deja pasar tal cual)
+                $maximo_excel = ($row['inv_maximo'] !== null && $row['inv_maximo'] > 0)
+                    ? (int) $row['inv_maximo']
+                    : 'Sin límite';
+
+                // Fila asociativa: los valores numéricos van en crudo para que
+                // Excel los reconozca como números (igual que 'Mínimo'/'Máximo'
+                // de la exportación de inventario)
+                $filas[] = [
+                    'PROVEEDOR' => $row['proveedor'],
+                    'MEDICAMENTO' => $row['med_nombre_quimico'],
+                    'SUCURSAL' => $row['su_nombre'],
+                    'STOCK (UDS)' => (int) $row['inv_total_unidades'],
+                    'MÍNIMO' => (int) $row['inv_minimo'],
+                    'MÁXIMO' => $maximo_excel,
+                    'SUGERIDO' => (int) $row['cantidad_sugerida'],
+                    'MOTIVO' => implode(' / ', $motivos),
+                    'F. VENCIMIENTO' => !empty($row['proximo_vencimiento'])
+                        ? $row['proximo_vencimiento']
+                        : ''
+                ];
+
+                $subtotal_sugerido += $row['cantidad_sugerida'];
+                $subtotal_productos++;
+                $total_sugerido += $row['cantidad_sugerida'];
+                $total_productos++;
+                if (!empty($row['proximo_vencimiento'])) {
+                    $total_vencimiento++;
+                }
+            }
+
+            // Subtotal del último proveedor
+            if ($proveedor_actual !== null) {
+                $filas[] = self::fila_subtotal_reabastecimiento($proveedor_actual, $subtotal_productos, $subtotal_sugerido);
+            }
+
+            // Total general
+            $filas[] = self::fila_subtotal_reabastecimiento('TOTAL GENERAL', $total_productos, $total_sugerido, true);
+
+            // Resumen del informe (antes se dibujaba al pie del PDF)
+            $info_superior['Unidades sugeridas'] = number_format($total_sugerido) . ' unidades';
+            $info_superior['Próximos a vencer'] = $total_vencimiento . ' productos';
+
+            $fecha = date('Y-m-d_His');
+
+            // Generar y descargar Excel directamente (HTML tabular .xls,
+            // con el helper compartido, igual que los demás reportes del sistema)
+            // Ojo: NO se usa 'columnas_totales' porque los subtotales por proveedor
+            // y el total general ya vienen armados como filas dentro de $filas
+            mainModel::generar_excel_reporte([
+                'titulo' => 'INFORME DE REABASTECIMIENTO',
+                'datos' => $filas,
+                'headers' => $headers,
+                'nombre_archivo' => 'Reabastecimiento_' . $fecha . '.xls',
+                'formato_columnas' => [
+                    'F. VENCIMIENTO' => 'fecha'
+                ],
+                'info_superior' => $info_superior
+            ]);
+
+        } catch (Exception $e) {
+            error_log("Error exportando informe reabastecimiento: " . $e->getMessage());
+            echo "Error al generar el informe: " . $e->getMessage();
+        }
+    }
+
+    /**
+     * Fila de subtotal (por proveedor o total general) para el informe
+     * Se arma como texto (nunca números) para que la suma automática de
+     * mainModel::generar_excel_reporte jamás duplique estos valores
+     */
+    private static function fila_subtotal_reabastecimiento($etiqueta, $productos, $sugerido, $es_total_general = false)
+    {
+        $prefijo = $es_total_general ? '' : 'SUBTOTAL ';
+        return [
+            'PROVEEDOR' => $prefijo . $etiqueta,
+            'MEDICAMENTO' => $productos . ' productos',
+            'SUCURSAL' => '',
+            'STOCK (UDS)' => '',
+            'MÍNIMO' => '',
+            'MÁXIMO' => '',
+            'SUGERIDO' => number_format($sugerido, 0, ',', '.') . ' uds',
+            'MOTIVO' => '',
+            'F. VENCIMIENTO' => ''
+        ];
+    }
+
     /* ===== OBTENER DATOS PARA BALANCE ===== */
     public function obtener_datos_balance_controller($med_id)
     {
@@ -822,7 +1005,7 @@ class inventarioController extends inventarioModel
                 $datos_up['ID'] = $lote['lm_id'];
 
                 try {
-                    $resultado = loteModel::actualizar_lote_model($datos_up);
+                    $resultado = loteModel::actualizar_lote_model(null, $datos_up);
                     if ($resultado->rowCount() == 1) {
                         $lotes_actualizados++;
 
@@ -833,7 +1016,7 @@ class inventarioController extends inventarioModel
                             'hl_accion' => 'balance',
                             'hl_descripcion' => 'Balance de precios aplicado a lote ' . $lote['lm_numero_lote']
                         ];
-                        loteModel::registrar_historial_lote_model($historial);
+                        loteModel::registrar_historial_lote_model(null, $historial);
 
                         // Registrar en balance_precios
                         $detalle = json_encode([
@@ -847,6 +1030,7 @@ class inventarioController extends inventarioModel
                             'precio_min_c' => $precio_min_c
                         ]);
                         preciosModel::registrar_balance_precio_model(
+                            null,
                             $lote['lm_id'],
                             $_SESSION['id_smp'],
                             $lote['lm_precio_venta'],
@@ -1113,7 +1297,7 @@ class inventarioController extends inventarioModel
                     'lm_precio_min_u' => $precio_min_u,
                     'lm_precio_min_c' => $precio_min_c
                 ];
-                $resultado = loteModel::actualizar_lote_model($datos_up);
+                $resultado = loteModel::actualizar_lote_model(null, $datos_up);
                 if ($resultado->rowCount() >= 0) {
                     $lotes_actualizados++;
                 }

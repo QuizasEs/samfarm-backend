@@ -76,6 +76,9 @@ const MedicamentosModals = (function() {
             setMedicamentoDropdownEdit('Forma_up', data.ff_id);
             setMedicamentoDropdownEdit('Via_up', data.vd_id);
             setMedicamentoDropdownEdit('Proveedor_up', data.pr_id);
+            /* Código de producto del catálogo SIAT: se muestra el valor completo
+               (codigo - descripcion) en el input visible, igual que los demás selects. */
+            setMedicamentoDropdownEdit('CodigoSin_up', data.med_codigo_sin);
 
             modal.style.display = 'flex';
             modal.classList.add('open');
@@ -389,7 +392,8 @@ const MedicamentosModals = (function() {
         });
     };
 
-    // Inicializar dropdown del filtro de proveedores (vista lista)
+    // El filtro de proveedores de la lista de medicamentos sigue usando el dropdown
+    // buscable; los campos de los modales (crear/editar) ahora son selects simples.
     new MedicamentoDropdown(
         'dd_proveedor_filtro',
         'dd_proveedor_filtro_res',
@@ -398,18 +402,6 @@ const MedicamentosModals = (function() {
         'select1',
         true
     );
-
-    // Inicializar dropdowns del modal Nuevo Medicamento
-    new MedicamentoDropdown('dd_Uso_reg', 'dd_Uso_reg_res', 'uso_farmacologico', ['uf_id', 'uf_nombre'], 'sel_Uso_reg');
-    new MedicamentoDropdown('dd_Forma_reg', 'dd_Forma_reg_res', 'forma_farmaceutica', ['ff_id', 'ff_nombre'], 'sel_Forma_reg');
-    new MedicamentoDropdown('dd_Via_reg', 'dd_Via_reg_res', 'via_de_administracion', ['vd_id', 'vd_nombre'], 'sel_Via_reg');
-    new MedicamentoDropdown('dd_Proveedor_reg', 'dd_Proveedor_reg_res', 'proveedores', ['pr_id', 'pr_razon_social', 'pr_nit'], 'sel_Proveedor_reg');
-
-    // Inicializar dropdowns del modal Editar Medicamento
-    new MedicamentoDropdown('dd_Uso_up', 'dd_Uso_up_res', 'uso_farmacologico', ['uf_id', 'uf_nombre'], 'sel_Uso_up');
-    new MedicamentoDropdown('dd_Forma_up', 'dd_Forma_up_res', 'forma_farmaceutica', ['ff_id', 'ff_nombre'], 'sel_Forma_up');
-    new MedicamentoDropdown('dd_Via_up', 'dd_Via_up_res', 'via_de_administracion', ['vd_id', 'vd_nombre'], 'sel_Via_up');
-    new MedicamentoDropdown('dd_Proveedor_up', 'dd_Proveedor_up_res', 'proveedores', ['pr_id', 'pr_razon_social', 'pr_nit'], 'sel_Proveedor_up');
 
     return {
         abrirModalNuevo,

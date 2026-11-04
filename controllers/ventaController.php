@@ -11,6 +11,81 @@ if ($peticionAjax) {
 class ventaController extends ventaModel
 {
 
+    /*
+        Helper: registra la salida de unidades de un lote en una venta.
+
+        Encapsula la logica comun entre el camino de un solo lote y el
+        camino multi-lote FEFO: valida el precio minimo, inserta el detalle
+        de venta, descuenta el stock del lote, marca el lote como terminado
+        si se agoto, y registra el movimiento de inventario.
+
+        Devuelve el valorado (cantidad * precio_compra) para acumularlo.
+    */
+    private function registrarSalidaLoteVenta(
+        $ve_id,
+        $med_id,
+        $lm_id,
+        $cantidad,
+        $precio_unitario,
+        $descuento_item,
+        $precio_compra_lote,
+        $min_precio_venta,
+        $ve_numero_documento,
+        $usuario_id,
+        $sucursal_id
+    ) {
+        if ($cantidad <= 0) {
+            return 0.0;
+        }
+
+        if ($min_precio_venta && $precio_unitario < $min_precio_venta) {
+            throw new Exception("El precio de venta ({$precio_unitario}) es menor al precio minimo permitido ({$min_precio_venta}) para el lote {$lm_id}");
+        }
+
+        $detalle = [
+            "ve_id" => $ve_id,
+            "med_id" => $med_id,
+            "lm_id" => $lm_id,
+            "dv_cantidad" => $cantidad,
+            "dv_unidad" => 'unidad',
+            "dv_precio_unitario" => $precio_unitario,
+            "dv_descuento" => $descuento_item,
+            "dv_subtotal" => $cantidad * $precio_unitario - $descuento_item
+        ];
+        $det_res = self::agregar_detalle_venta_model($detalle);
+        if (!$det_res || $det_res->rowCount() <= 0) {
+            throw new Exception("No se pudo registrar detalle de venta");
+        }
+
+        $ok = self::descontar_unidades_lote_model($lm_id, $cantidad);
+        if (!$ok) {
+            throw new Exception("No se pudo actualizar lote {$lm_id}");
+        }
+
+        self::verificar_estado_lote_terminado_model($lm_id);
+
+        $temp_ref = "temp_venta_" . $usuario_id . "_" . $ve_id . "_" . $lm_id . "_" . time() . "_" . mt_rand(1000, 9999);
+
+        $mov_inv = [
+            "lm_id" => $lm_id,
+            "med_id" => $med_id,
+            "su_id" => $sucursal_id,
+            "us_id" => $usuario_id,
+            "mi_tipo" => "salida",
+            "mi_cantidad" => $cantidad,
+            "mi_unidad" => "unidad",
+            "mi_referencia_tipo" => "venta",
+            "mi_referencia_id" => $temp_ref,
+            "mi_motivo" => "Venta {$ve_numero_documento} (lm_id {$lm_id})"
+        ];
+        $mov_res = self::agregar_movimiento_inventario_model($mov_inv);
+        if (!$mov_res || $mov_res->rowCount() <= 0) {
+            throw new Exception("No se pudo registrar movimiento_inventario");
+        }
+
+        return $cantidad * $precio_compra_lote;
+    }
+
     private function validar_usuario_activo()
     {
         $usuario_id = $_SESSION['id_smp'] ?? 0;
@@ -406,53 +481,48 @@ class ventaController extends ventaModel
                     $lm_id = (int)$lm['lm_id'];
                     $lm_disp = (int)$lm['lm_cant_actual_unidades'];
                     $lm_precio_compra = (float)$lm['lm_precio_compra'];
+                    $min_precio_venta = $lm['lm_precio_min_u'];
 
-                    /* validar precio minimo del lote */
-                    if ($lm['lm_precio_min_u'] && $precio_unitario < $lm['lm_precio_min_u']) {
-                        throw new Exception("El precio de venta ({$precio_unitario}) es menor al precio minimo permitido ({$lm['lm_precio_min_u']}) para el lote seleccionado");
+                    if ($lm_disp >= $unidades_requeridas) {
+                        $valorado_total_descuento += self::registrarSalidaLoteVenta(
+                            $ve_id, $med_id, $lm_id, $unidades_requeridas,
+                            $precio_unitario, $descuento_item, $lm_precio_compra,
+                            $min_precio_venta, $ve_numero_documento, $usuario_id, $sucursal_id
+                        );
+                    } else {
+                        $take_from_first = $lm_disp;
+                        $descuento_proporcional = ($take_from_first / $unidades_requeridas) * $descuento_item;
+                        $valorado_total_descuento += self::registrarSalidaLoteVenta(
+                            $ve_id, $med_id, $lm_id, $take_from_first,
+                            $precio_unitario, $descuento_proporcional, $lm_precio_compra,
+                            $min_precio_venta, $ve_numero_documento, $usuario_id, $sucursal_id
+                        );
+
+                        $remaining = $unidades_requeridas - $take_from_first;
+                        $lotes = self::obtener_lotes_activos_por_med_sucursal_model($med_id, $sucursal_id);
+
+                        foreach ($lotes as $lm_next) {
+                            if ($remaining <= 0) break;
+                            $lm_id_next = (int)$lm_next['lm_id'];
+                            if ($lm_id_next === $lm_id) continue;
+                            $lm_disp_next = (int)$lm_next['lm_cant_actual_unidades'];
+                            if ($lm_disp_next <= 0) continue;
+                            $take = min($lm_disp_next, $remaining);
+                            $lm_precio_compra_next = (float)$lm_next['lm_precio_compra'];
+                            $min_precio_venta_next = $lm_next['lm_precio_min_u'];
+                            $descuento_proporcional = ($take / $unidades_requeridas) * $descuento_item;
+
+                            $valorado_total_descuento += self::registrarSalidaLoteVenta(
+                                $ve_id, $med_id, $lm_id_next, $take,
+                                $precio_unitario, $descuento_proporcional, $lm_precio_compra_next,
+                                $min_precio_venta_next, $ve_numero_documento, $usuario_id, $sucursal_id
+                            );
+
+                            $remaining -= $take;
+                        }
+
+                        if ($remaining > 0) throw new Exception("Stock inconsistente");
                     }
-
-                    if ($lm_disp < $unidades_requeridas) {
-                        throw new Exception("Stock insuficiente en el lote seleccionado: {$lm_id}");
-                    }
-
-                    $detalle = [
-                        "ve_id" => $ve_id,
-                        "med_id" => $med_id,
-                        "lm_id" => $lm_id,
-                        "dv_cantidad" => $unidades_requeridas,
-                        "dv_unidad" => 'unidad',
-                        "dv_precio_unitario" => $precio_unitario,
-                        "dv_descuento" => $descuento_item,
-                        "dv_subtotal" => $unidades_requeridas * $precio_unitario - $descuento_item
-                    ];
-                    $det_res = self::agregar_detalle_venta_model($detalle);
-                    if (!$det_res || $det_res->rowCount() <= 0) throw new Exception("No se pudo registrar detalle de venta");
-
-                    $ok = self::descontar_unidades_lote_model($lm_id, $unidades_requeridas);
-                    if (!$ok) throw new Exception("No se pudo actualizar lote {$lm_id}");
-
-                    self::verificar_estado_lote_terminado_model($lm_id);
-
-                    $temp_ref_venta = "temp_venta_" . $usuario_id . "_" . $ve_id . "_" . $lm_id . "_" . time() . "_" . mt_rand(1000, 9999);
-
-                    $mov_inv = [
-                        "lm_id" => $lm_id,
-                        "med_id" => $med_id,
-                        "su_id" => $sucursal_id,
-                        "us_id" => $usuario_id,
-                        "mi_tipo" => "salida",
-                        "mi_cantidad" => $unidades_requeridas,
-                        "mi_unidad" => "unidad",
-                        "mi_referencia_tipo" => "venta",
-                        "mi_referencia_id" => $temp_ref_venta,
-                        "mi_motivo" => "Venta {$ve_numero_documento} (lm_id {$lm_id})"
-                    ];
-                    $mov_res = self::agregar_movimiento_inventario_model($mov_inv);
-                    if (!$mov_res || $mov_res->rowCount() <= 0) throw new Exception("No se pudo registrar movimiento_inventario");
-
-                    $valorado_total_descuento = $unidades_requeridas * $lm_precio_compra;
-
                 } else {
                     $remaining = $unidades_requeridas;
                     $lotes = self::obtener_lotes_activos_por_med_sucursal_model($med_id, $sucursal_id);
@@ -464,50 +534,15 @@ class ventaController extends ventaModel
                         if ($lm_disp <= 0) continue;
                         $take = min($lm_disp, $remaining);
                         $lm_precio_compra = (float)$lm['lm_precio_compra'];
-
-                        /* validar precio minimo del lote */
-                        if ($lm['lm_precio_min_u'] && $precio_unitario < $lm['lm_precio_min_u']) {
-                            throw new Exception("El precio de venta ({$precio_unitario}) es menor al precio minimo permitido ({$lm['lm_precio_min_u']}) para el lote {$lm_id}");
-                        }
-
+                        $min_precio_venta = $lm['lm_precio_min_u'];
                         $descuento_proporcional = ($take / $unidades_requeridas) * $descuento_item;
 
-                        $detalle = [
-                            "ve_id" => $ve_id,
-                            "med_id" => $med_id,
-                            "lm_id" => $lm_id,
-                            "dv_cantidad" => $take,
-                            "dv_unidad" => 'unidad',
-                            "dv_precio_unitario" => $precio_unitario,
-                            "dv_descuento" => $descuento_proporcional,
-                            "dv_subtotal" => $take * $precio_unitario - $descuento_proporcional
-                        ];
-                        $det_res = self::agregar_detalle_venta_model($detalle);
-                        if (!$det_res || $det_res->rowCount() <= 0) throw new Exception("No se pudo registrar detalle de venta");
+                        $valorado_total_descuento += self::registrarSalidaLoteVenta(
+                            $ve_id, $med_id, $lm_id, $take,
+                            $precio_unitario, $descuento_proporcional, $lm_precio_compra,
+                            $min_precio_venta, $ve_numero_documento, $usuario_id, $sucursal_id
+                        );
 
-                        $ok = self::descontar_unidades_lote_model($lm_id, $take);
-                        if (!$ok) throw new Exception("No se pudo actualizar lote {$lm_id}");
-
-                        self::verificar_estado_lote_terminado_model($lm_id);
-
-                        $temp_ref_multiple = "temp_venta_" . $usuario_id . "_" . $ve_id . "_" . $lm_id . "_" . time() . "_" . mt_rand(1000, 9999);
-
-                        $mov_inv = [
-                            "lm_id" => $lm_id,
-                            "med_id" => $med_id,
-                            "su_id" => $sucursal_id,
-                            "us_id" => $usuario_id,
-                            "mi_tipo" => "salida",
-                            "mi_cantidad" => $take,
-                            "mi_unidad" => "unidad",
-                            "mi_referencia_tipo" => "venta",
-                            "mi_referencia_id" => $temp_ref_multiple,
-                            "mi_motivo" => "Venta {$ve_numero_documento} (lm_id {$lm_id})"
-                        ];
-                        $mov_res = self::agregar_movimiento_inventario_model($mov_inv);
-                        if (!$mov_res || $mov_res->rowCount() <= 0) throw new Exception("No se pudo registrar movimiento_inventario");
-
-                        $valorado_total_descuento += $take * $lm_precio_compra;
                         $remaining -= $take;
                     }
 

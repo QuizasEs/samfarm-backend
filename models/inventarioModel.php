@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 require_once "mainModel.php";
 
@@ -83,10 +83,14 @@ class inventarioModel extends mainModel
             $params[':su_id'] = (int)$filtros['su_id'];
         }
 
-        // Filtro por búsqueda
+        // Filtro por búsqueda (por palabras: cada palabra debe aparecer en algún campo)
         if (!empty($filtros['busqueda'])) {
-            $sql .= " AND (m.med_nombre_quimico LIKE :busqueda OR m.med_principio_activo LIKE :busqueda OR m.med_codigo_barras LIKE :busqueda)";
-            $params[':busqueda'] = '%' . $filtros['busqueda'] . '%';
+            $palabras = array_values(array_filter(array_map('trim', explode(' ', $filtros['busqueda'])), 'strlen'));
+            foreach ($palabras as $i => $palabra) {
+                $param = ":busqueda{$i}";
+                $sql .= " AND (m.med_nombre_quimico LIKE $param OR m.med_principio_activo LIKE $param OR m.med_codigo_barras LIKE $param)";
+                $params[$param] = '%' . $palabra . '%';
+            }
         }
 
         // Filtro por forma farmacéutica
@@ -164,14 +168,14 @@ class inventarioModel extends mainModel
 
         $params = [];
 
-        // Aplicar filtros comunes
+        // Aplicar filtros comunes (búsqueda por palabras)
         if (!empty($filtros['busqueda'])) {
-            $sql .= " AND (
-                            m.med_nombre_quimico LIKE :busqueda OR
-                            m.med_principio_activo LIKE :busqueda OR
-                            m.med_codigo_barras LIKE :busqueda
-                        )";
-            $params[':busqueda'] = '%' . $filtros['busqueda'] . '%';
+            $palabras = array_values(array_filter(array_map('trim', explode(' ', $filtros['busqueda'])), 'strlen'));
+            foreach ($palabras as $i => $palabra) {
+                $param = ":busqueda{$i}";
+                $sql .= " AND (m.med_nombre_quimico LIKE $param OR m.med_principio_activo LIKE $param OR m.med_codigo_barras LIKE $param)";
+                $params[$param] = '%' . $palabra . '%';
+            }
         }
 
         if (!empty($filtros['forma'])) {
@@ -486,6 +490,7 @@ class inventarioModel extends mainModel
                     lm.lm_cant_actual_unidades,
                     lm.lm_precio_compra,
                     lm.lm_precio_venta,
+                    lm.lm_costo_lista,
                     lm.lm_fecha_ingreso,
                     lm.lm_fecha_vencimiento,
                     lm.lm_estado,
@@ -496,7 +501,7 @@ class inventarioModel extends mainModel
                 INNER JOIN sucursales s ON s.su_id = lm.su_id
                 LEFT JOIN proveedores p ON p.pr_id = lm.pr_id
                 WHERE lm.med_id = :med_id
-                AND lm.lm_estado IN ('activo', 'terminado')
+                AND lm.lm_estado = 'activo'
                 ORDER BY s.su_nombre, lm.lm_fecha_vencimiento ASC
             ";
 
@@ -514,6 +519,7 @@ class inventarioModel extends mainModel
                     lm.lm_cant_actual_unidades,
                     lm.lm_precio_compra,
                     lm.lm_precio_venta,
+                    lm.lm_costo_lista,
                     lm.lm_fecha_ingreso,
                     lm.lm_fecha_vencimiento,
                     lm.lm_estado,
@@ -525,7 +531,7 @@ class inventarioModel extends mainModel
                 LEFT JOIN proveedores p ON p.pr_id = lm.pr_id
                 WHERE lm.med_id = :med_id
                 AND lm.su_id = :su_id
-                AND lm.lm_estado IN ('activo', 'terminado')
+                AND lm.lm_estado = 'activo'
                 ORDER BY lm.lm_fecha_vencimiento ASC
             ";
 
@@ -652,10 +658,14 @@ class inventarioModel extends mainModel
                 WHERE 1=1
             ";
 
-            // Filtro por búsqueda
+            // Filtro por búsqueda (por palabras)
             if (!empty($filtros['busqueda'])) {
-                $sql .= " AND (m.med_nombre_quimico LIKE :busqueda OR m.med_principio_activo LIKE :busqueda OR m.med_codigo_barras LIKE :busqueda)";
-                $params[':busqueda'] = '%' . $filtros['busqueda'] . '%';
+                $palabras = array_values(array_filter(array_map('trim', explode(' ', $filtros['busqueda'])), 'strlen'));
+                foreach ($palabras as $i => $palabra) {
+                    $param = ":busqueda{$i}";
+                    $sql .= " AND (m.med_nombre_quimico LIKE $param OR m.med_principio_activo LIKE $param OR m.med_codigo_barras LIKE $param)";
+                    $params[$param] = '%' . $palabra . '%';
+                }
             }
 
             // Filtro por forma
@@ -724,10 +734,14 @@ class inventarioModel extends mainModel
             $sql .= " AND i.su_id = :su_id";
             $params[':su_id'] = (int)$filtros['su_id'];
 
-            // Filtro por búsqueda
+            // Filtro por búsqueda (por palabras)
             if (!empty($filtros['busqueda'])) {
-                $sql .= " AND (m.med_nombre_quimico LIKE :busqueda OR m.med_principio_activo LIKE :busqueda OR m.med_codigo_barras LIKE :busqueda)";
-                $params[':busqueda'] = '%' . $filtros['busqueda'] . '%';
+                $palabras = array_values(array_filter(array_map('trim', explode(' ', $filtros['busqueda'])), 'strlen'));
+                foreach ($palabras as $i => $palabra) {
+                    $param = ":busqueda{$i}";
+                    $sql .= " AND (m.med_nombre_quimico LIKE $param OR m.med_principio_activo LIKE $param OR m.med_codigo_barras LIKE $param)";
+                    $params[$param] = '%' . $palabra . '%';
+                }
             }
 
             // Filtro por forma
@@ -797,6 +811,74 @@ class inventarioModel extends mainModel
             error_log("Error en actualizar_configuracion_inventario_model: " . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Medicamentos que requieren reabastecimiento:
+     * - Stock por debajo del mínimo configurado (incluye agotados con mínimo definido)
+     * - Lotes próximos a vencer dentro de los días indicados
+     * Se calcula la cantidad sugerida para reabastecer hasta el máximo (o el doble del mínimo si no hay máximo)
+     */
+    protected static function informe_reabastecimiento_model($su_id = null, $dias_vencimiento = 90)
+    {
+        $sql = "
+            SELECT
+                i.inv_id,
+                i.med_id,
+                i.su_id,
+                m.med_nombre_quimico,
+                m.med_principio_activo,
+                COALESCE(p.pr_razon_social, 'Sin proveedor') AS proveedor,
+                s.su_nombre,
+                i.inv_total_cajas,
+                i.inv_total_unidades,
+                i.inv_minimo,
+                i.inv_maximo,
+                GREATEST(0, COALESCE(NULLIF(i.inv_maximo, 0), i.inv_minimo * 2) - i.inv_total_unidades) AS cantidad_sugerida,
+                (SELECT MIN(lm.lm_fecha_vencimiento)
+                 FROM lote_medicamento lm
+                 WHERE lm.med_id = i.med_id
+                   AND lm.su_id = i.su_id
+                   AND lm.lm_estado = 'activo'
+                   AND lm.lm_cant_actual_unidades > 0
+                   AND lm.lm_fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL :dias_venc1 DAY)
+                ) AS proximo_vencimiento
+            FROM inventarios i
+            INNER JOIN medicamento m ON m.med_id = i.med_id
+            INNER JOIN sucursales s ON s.su_id = i.su_id
+            LEFT JOIN proveedores p ON p.pr_id = m.pr_id
+            WHERE (
+                (i.inv_minimo > 0 AND i.inv_total_unidades < i.inv_minimo)
+                OR EXISTS (
+                    SELECT 1 FROM lote_medicamento lm2
+                    WHERE lm2.med_id = i.med_id
+                      AND lm2.su_id = i.su_id
+                      AND lm2.lm_estado = 'activo'
+                      AND lm2.lm_cant_actual_unidades > 0
+                      AND lm2.lm_fecha_vencimiento <= DATE_ADD(CURDATE(), INTERVAL :dias_venc2 DAY)
+                )
+            )
+        ";
+
+        $params = [
+            ':dias_venc1' => (int)$dias_vencimiento,
+            ':dias_venc2' => (int)$dias_vencimiento
+        ];
+
+        if ($su_id) {
+            $sql .= " AND i.su_id = :su_id";
+            $params[':su_id'] = (int)$su_id;
+        }
+
+        $sql .= " ORDER BY proveedor ASC, m.med_nombre_quimico ASC";
+
+        $conexion = mainModel::conectar();
+        $stmt = $conexion->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value);
+        }
+        $stmt->execute();
+        return $stmt;
     }
 
     public static function margen_bruto_por_medicamento_model($su_id = null)

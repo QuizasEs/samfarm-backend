@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_smp'] == 2)) {
     require_once "./controllers/medicamentoController.php";
     $ins_med = new medicamentoController();
@@ -23,6 +23,11 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 <button type="button" class="btn btn-out" id="btnExportarPDFInventario" data-tip="Exportar a PDF">
                     <ion-icon name="document-text-outline"></ion-icon> PDF
                 </button>
+                <?php if ($_SESSION['rol_smp'] == 1) { ?>
+                <button type="button" class="btn btn-def" id="btnReabastecimiento" data-tip="Informe de reabastecimiento por proveedor (Excel)">
+                    <ion-icon name="cart-outline"></ion-icon> Reabastecimiento
+                </button>
+                <?php } ?>
             </div>
         </div>
 
@@ -235,16 +240,17 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                                 <tr>
                                     <th>N° Lote</th>
                                     <th>Unidades</th>
-                                    <th>Precio</th>
+                                    <th>Precio Lista</th>
+                                    <th>Precio Venta</th>
                                     <th>Vencimiento</th>
                                     <th>Sucursal</th>
                                 </tr>
                             </thead>
-                            <tbody id="tablaLotesDetalle">
-                                <tr>
-                                    <td colspan="5" class="txctr tmut">Cargando...</td>
-                                </tr>
-                            </tbody>
+                                <tbody id="tablaLotesDetalle">
+                                    <tr>
+                                        <td colspan="6" class="txctr tmut">Cargando...</td>
+                                    </tr>
+                                </tbody>
                         </table>
                     </div>
                 </div>
@@ -502,6 +508,15 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                     exportarExcelInventario();
                 });
             }
+
+            // Función para el botón Reabastecimiento (solo admin)
+            const btnReabastecimiento = document.getElementById('btnReabastecimiento');
+            if (btnReabastecimiento) {
+                btnReabastecimiento.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    exportarReabastecimiento();
+                });
+            }
         });
 
         function exportarExcelInventario() {
@@ -581,6 +596,29 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 icon: 'success',
                 title: 'Generando PDF',
                 text: 'El reporte se está generando...',
+                timer: 2000,
+                showConfirmButton: false
+            });
+        }
+
+        function exportarReabastecimiento() {
+            const form = document.querySelector('.filtro-dinamico');
+            let url = '<?php echo SERVER_URL; ?>ajax/inventarioAjax.php?inventarioAjax=exportar_reabastecimiento';
+
+            // Respetar el filtro de sucursal si está seleccionado (solo admin lo tiene)
+            if (form) {
+                const select3 = form.querySelector('select[name="select3"]');
+                if (select3 && select3.value) {
+                    url += '&select3=' + encodeURIComponent(select3.value);
+                }
+            }
+
+            window.open(url, '_blank');
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Generando Excel',
+                text: 'El informe de reabastecimiento se está generando...',
                 timer: 2000,
                 showConfirmButton: false
             });

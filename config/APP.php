@@ -9,4 +9,8 @@
     /* sona horaria de bolivia  */
     date_default_timezone_set("America/La_Paz");
 
+    /* duracion de la sesion: 8 horas de inactividad
+       (debe ir antes de cualquier session_start del proyecto) */
+    ini_set('session.gc_maxlifetime', 28800);
+
 ?>

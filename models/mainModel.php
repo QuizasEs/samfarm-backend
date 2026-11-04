@@ -318,6 +318,10 @@ class mainModel
             ");
         $sql_pr = self::conectar()->prepare("SELECT pr_id, pr_razon_social, pr_telefono, pr_nit, pr_estado FROM proveedores WHERE pr_estado = 1 ORDER BY pr_razon_social ASC");
         $sql_usuarios = self::conectar()->prepare("SELECT * FROM `usuarios` ORDER BY us_nombres ASC");
+        /* Catálogo de productos del SIN (SIAT): código oficial del producto farmacéutico.
+           Se carga completo para alimentar los selectores de "Código producto SIN" en los
+           formularios de medicamentos. El catálogo lo llena siatModel::sincronizarCatalogos(). */
+        $sql_sp = self::conectar()->prepare("SELECT pro_codigo, pro_descripcion FROM siat_productos ORDER BY pro_descripcion ASC");
 
         /* ejecutamos todas las consultas */
         $sql_uf->execute();
@@ -326,6 +330,7 @@ class mainModel
         $sql_su->execute();
         $sql_pr->execute();
         $sql_usuarios->execute();
+        $sql_sp->execute();
         /* retornamos el resultado de consultas */
         return [
             'uso_farmacologico' => $sql_uf->fetchAll(),
@@ -333,7 +338,8 @@ class mainModel
             'via_administracion' => $sql_vd->fetchAll(),
             'proveedores' => $sql_pr->fetchAll(),
             'sucursales' => $sql_su->fetchAll(),
-            'usuarios' => $sql_usuarios->fetchAll()
+            'usuarios' => $sql_usuarios->fetchAll(),
+            'productos_siat' => $sql_sp->fetchAll()
         ];
     }
     /* ----------------------------------------- funcion para guardar imagenes--------------------------------------------- */

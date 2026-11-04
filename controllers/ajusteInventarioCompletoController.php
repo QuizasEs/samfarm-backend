@@ -34,7 +34,8 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
             return json_encode(["error" => "Escriba el nombre, el principio activo o el código del medicamento."]);
         }
 
-        $sucursal_id = $this->sucursal_obligatoria();
+        $sucursal_post = isset($_POST['sucursal_id']) ? (int)$_POST['sucursal_id'] : 0;
+        $sucursal_id = $this->sucursal_obligatoria($sucursal_post);
         if ($sucursal_id <= 0) {
             return json_encode(["error" => "No tiene una sucursal asignada para ajustar el inventario."]);
         }
@@ -46,21 +47,24 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
     /**
      * La sucursal sobre la que el usuario tiene permiso.
      *
-     * El administrador puede en todas; el resto solo en la suya. Devuelve 0 si no
-     * tiene ninguna valida.
+     * Solo el admin (rol 1) accede a este módulo. Puede ajustar en cualquier
+     * sucursal activa: si se recibe sucursal_id por POST se valida contra las
+     * sucursales activas; si no es válida o no se envía, se usa la de sesión.
      */
-    private function sucursal_obligatoria()
+    private function sucursal_obligatoria($sucursal_post = 0)
     {
-        $rol = (int)($_SESSION['rol_smp'] ?? 0);
-        $sucursal_id = (int)($_SESSION['sucursal_smp'] ?? 0);
+        $sucursal_post = (int)$sucursal_post;
 
-        if ($rol === 1) {
-            return $sucursal_id > 0 ? $sucursal_id : 0;
+        if ($sucursal_post > 0) {
+            $activas = ajusteInventarioCompletoModel::sucursales_permitidas_model(1, 0);
+            foreach ($activas as $s) {
+                if ((int)$s['su_id'] === $sucursal_post) {
+                    return $sucursal_post;
+                }
+            }
         }
 
-        $permitidas = ajusteInventarioCompletoModel::sucursales_permitidas_model($rol, $sucursal_id);
-
-        return $permitidas ? (int)$permitidas[0]['su_id'] : 0;
+        return (int)($_SESSION['sucursal_smp'] ?? 0);
     }
 
     /**
@@ -73,7 +77,8 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
             return json_encode(["error" => "Medicamento no válido."]);
         }
 
-        $sucursal_id = $this->sucursal_obligatoria();
+        $sucursal_post = isset($_POST['sucursal_id']) ? (int)$_POST['sucursal_id'] : 0;
+        $sucursal_id = $this->sucursal_obligatoria($sucursal_post);
 
         $medicamento = ajusteInventarioCompletoModel::obtener_medicamento_completo_modelo($medicamento_id)->fetch(PDO::FETCH_ASSOC);
 
@@ -109,6 +114,15 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
         $nombre = mainModel::limpiar_cadena($_POST['nombre'] ?? '');
         $principio = mainModel::limpiar_cadena($_POST['principio'] ?? '');
         $codigo = mainModel::limpiar_cadena($_POST['codigo'] ?? '');
+        /* Código de producto del catálogo SIAT (siat_productos.pro_codigo).
+           Se guarda como string porque med_codigo_sin es varchar y referencia
+           un código del catálogo oficial del SIN, no un número entero. */
+        $codigo_sin = mainModel::limpiar_cadena($_POST['codigo_sin'] ?? '');
+        /* Vacio -> NULL: '' viola la FK a siat_productos (ver medicamentoController).
+           Asi un medicamento sin homologacion se puede ajustar y quedar en NULL. */
+        if ($codigo_sin === '') {
+            $codigo_sin = null;
+        }
         $proveedor_id = (int)mainModel::limpiar_cadena($_POST['proveedor_id'] ?? 0);
         $ff_id = (int)mainModel::limpiar_cadena($_POST['ff_id'] ?? 0);
         $uf_id = (int)mainModel::limpiar_cadena($_POST['uf_id'] ?? 0);
@@ -129,7 +143,7 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
             $db->beginTransaction();
 
             $actualizacion = ajusteInventarioCompletoModel::actualizar_medicamento_modelo(
-                $db, $medicamento_id, $nombre, $principio, $codigo, $proveedor_id, $ff_id, $uf_id, $via_administracion
+                $db, $medicamento_id, $nombre, $principio, $codigo, $codigo_sin, $proveedor_id, $ff_id, $uf_id, $via_administracion
             );
 
             if ($actualizacion->rowCount() <= 0) {
@@ -343,12 +357,15 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
         $formas = ajusteInventarioCompletoModel::obtener_formas_modelo()->fetchAll(PDO::FETCH_ASSOC);
         $usos = ajusteInventarioCompletoModel::obtener_usos_modelo()->fetchAll(PDO::FETCH_ASSOC);
         $vias = ajusteInventarioCompletoModel::obtener_vias_modelo()->fetchAll(PDO::FETCH_ASSOC);
+        /* Catálogo SIAT: se envía completo para el select de Código producto SIN */
+        $codigos_siat = ajusteInventarioCompletoModel::obtener_codigos_siat_modelo()->fetchAll(PDO::FETCH_ASSOC);
 
         return json_encode([
             "proveedores" => $proveedores,
             "formas" => $formas,
             "usos" => $usos,
-            "vias" => $vias
+            "vias" => $vias,
+            "codigos_siat" => $codigos_siat
         ]);
     }
 }

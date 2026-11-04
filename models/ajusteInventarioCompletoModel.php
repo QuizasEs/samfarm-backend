@@ -35,7 +35,22 @@ class ajusteInventarioCompletoModel extends mainModel
      */
     protected static function buscar_medicamentos_modelo($termino, $sucursal_id)
     {
-        $termino_like = "%" . $termino . "%";
+        $sucursal_id = (int)$sucursal_id;
+
+        /* Dividir el termino en palabras individuales. Cada palabra se busca de
+           forma independiente en los campos del medicamento, y las palabras se
+           unen con AND. Asi "juan gonzalo" encuentra "juan perez gonzalo" aunque
+           las palabras no sean consecutivas ni esten en el mismo campo. */
+        $palabras = array_values(array_filter(array_map('trim', explode(' ', $termino)), 'strlen'));
+
+        $condiciones_busqueda = '';
+        $params = [':sucursal_id' => $sucursal_id];
+
+        foreach ($palabras as $i => $palabra) {
+            $param = ":palabra{$i}";
+            $condiciones_busqueda .= " AND (m.med_nombre_quimico LIKE {$param} OR m.med_principio_activo LIKE {$param} OR m.med_codigo_barras LIKE {$param})";
+            $params[$param] = '%' . $palabra . '%';
+        }
 
         $consulta = "
             SELECT
@@ -51,23 +66,22 @@ class ajusteInventarioCompletoModel extends mainModel
             LEFT JOIN proveedores p ON m.pr_id = p.pr_id
             LEFT JOIN inventarios i ON m.med_id = i.med_id AND i.su_id = :sucursal_id
             LEFT JOIN sucursales s ON i.su_id = s.su_id
-            WHERE (m.med_nombre_quimico LIKE :termino OR m.med_principio_activo LIKE :termino OR m.med_codigo_barras LIKE :termino)
-              AND (
+            WHERE 1=1
+                {$condiciones_busqueda}
+                AND (
                     i.inv_id IS NOT NULL
                     OR NOT EXISTS (
                         SELECT 1 FROM inventarios i2 WHERE i2.med_id = m.med_id
                     )
-              )
+                )
             ORDER BY (i.inv_id IS NULL), m.med_nombre_quimico
             LIMIT 50
         ";
 
-        /* bindParam recibe por referencia, asi que el valor tiene que estar en una
-           variable: pasar un (int) o un ternario en linea tira un Error fatal. */
-        $sucursal_id = (int)$sucursal_id;
         $sql = mainModel::conectar()->prepare($consulta);
-        $sql->bindParam(":termino", $termino_like, PDO::PARAM_STR);
-        $sql->bindParam(":sucursal_id", $sucursal_id, PDO::PARAM_INT);
+        foreach ($params as $key => $value) {
+            $sql->bindValue($key, $value);
+        }
         $sql->execute();
         return $sql;
     }
@@ -179,13 +193,14 @@ class ajusteInventarioCompletoModel extends mainModel
     /**
      * Modelo para actualizar los datos del medicamento.
      */
-    protected static function actualizar_medicamento_modelo($db, $medicamento_id, $nombre, $principio, $codigo, $proveedor_id, $ff_id, $uf_id, $via_administracion)
+    protected static function actualizar_medicamento_modelo($db, $medicamento_id, $nombre, $principio, $codigo, $codigo_sin, $proveedor_id, $ff_id, $uf_id, $via_administracion)
     {
         $sql = $db->prepare("
             UPDATE medicamento 
             SET med_nombre_quimico = :nombre, 
                 med_principio_activo = :principio, 
                 med_codigo_barras = :codigo, 
+                med_codigo_sin = :codigo_sin,
                 pr_id = :proveedor_id, 
                 ff_id = :ff_id, 
                 uf_id = :uf_id,
@@ -197,6 +212,7 @@ class ajusteInventarioCompletoModel extends mainModel
         $sql->bindParam(":nombre", $nombre, PDO::PARAM_STR);
         $sql->bindParam(":principio", $principio, PDO::PARAM_STR);
         $sql->bindParam(":codigo", $codigo, PDO::PARAM_STR);
+        $sql->bindParam(":codigo_sin", $codigo_sin, PDO::PARAM_STR);
         $sql->bindParam(":proveedor_id", $proveedor_id, PDO::PARAM_INT);
         $sql->bindParam(":ff_id", $ff_id, PDO::PARAM_INT);
         $sql->bindParam(":uf_id", $uf_id, PDO::PARAM_INT);
@@ -413,6 +429,21 @@ protected static function terminar_lote_modelo($db, $lote_id)
         $sql->bindParam(":mi_cantidad", $mi_cantidad, PDO::PARAM_INT);
         $sql->bindParam(":mi_referencia_id", $lote_id, PDO::PARAM_INT);
         $sql->bindParam(":mi_motivo", $motivo, PDO::PARAM_STR);
+        $sql->execute();
+        return $sql;
+    }
+
+    /**
+     * Modelo para obtener los códigos de producto del catálogo SIAT.
+     *
+     * El catálogo siat_productos lo llena siatModel::sincronizarCatalogos() con los
+     * productos oficiales del SIN. Se devuelve completo para el select del formulario
+     * de ajuste de inventario. Cada fila trae pro_codigo (el valor que se guarda en
+     * medicamento.med_codigo_sin) y pro_descripcion (lo que se muestra al usuario).
+     */
+    protected static function obtener_codigos_siat_modelo()
+    {
+        $sql = mainModel::conectar()->prepare("SELECT pro_codigo, pro_descripcion FROM siat_productos ORDER BY pro_descripcion ASC");
         $sql->execute();
         return $sql;
     }

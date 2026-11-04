@@ -1,4 +1,4 @@
-<script>
+﻿<script>
     // funcionamiento del modo oscuro
     const toggle = document.querySelector('#darkModeToggleInput'); // el input real
     const body = document.querySelector('body');
@@ -1366,8 +1366,8 @@
                         '</td>' +
                         '<td><span style="color:#1565C0;font-weight:700;">' + nombreDisplay + '</span></td>' +
                         '<td><span style="color:#00897B;font-weight:600;">' + this.escapeHtml(it.presentacion || '') + '</span></td>' +
-                        '<td><input type="text" class="qty-input-unidades inp" data-index="' + i + '" value="' + unidadesRestantes + '" style="width: 60px; text-align: center; color:#6A1B9A;font-weight:700;"></td>' +
-                        '<td><input type="text" class="qty-input-cajas inp" data-index="' + i + '" value="' + cajas + '" style="width: 60px; text-align: center; color:#00695C;font-weight:700;"></td>' +
+                        '<td><input type="text" inputmode="numeric" class="qty-input-unidades inp" data-index="' + i + '" value="' + unidadesRestantes + '" placeholder="0" style="width: 60px; text-align: center; color:#6A1B9A;font-weight:700;"></td>' +
+                        '<td><input type="text" inputmode="numeric" class="qty-input-cajas inp" data-index="' + i + '" value="' + cajas + '" placeholder="0" style="width: 60px; text-align: center; color:#00695C;font-weight:700;"></td>' +
                         '<td><span style="color:#00BFA5;font-weight:700;">' + this.formatMoney(it.precio * (it.unidades_por_caja || 1)) + '</span></td>' +
                         '<td><span style="color:#00BFA5;font-weight:700;">' + this.formatMoney(it.precio) + '</span></td>' +
                         '<td><span style="color:#2E7D32;font-weight:700;">' + this.formatMoney(it.precio * it.cantidad) + '</span></td>';
@@ -1417,26 +1417,55 @@
 
         // metodo para adjuntar eventos a inputs de cantidad
         attachQtyEvents() {
+            // seleccion automatica al enfocar: el primer digito escrito reemplaza el valor
+            // actual en lugar de concatenarse (evita que "0" + "4" se convierta en "40")
+            const seleccionarAlFocar = function() {
+                this.select();
+            };
+            // en dispositivos tactiles (y en general tras un clic) el evento por defecto
+            // coloca el cursor y anula la seleccion hecha en focus; preventDefault la conserva
+            const preservarSeleccion = function(e) {
+                e.preventDefault();
+                this.select();
+            };
+            // Enter confirma el valor ingresado (el formulario ya bloquea el envio con Enter)
+            const confirmarConEnter = function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.blur();
+                }
+            };
+
             // eventos para unidades
             this.$all('.qty-input-unidades').forEach(i => {
+                i.onfocus = seleccionarAlFocar;
+                i.onmouseup = preservarSeleccion;
+                i.ontouchend = preservarSeleccion;
                 i.oninput = function() {
-                    this.value = this.value.replace(/[^0-9]/g, '');
+                    // solo digitos, sin ceros a la izquierda ("04" se muestra como "4"; el "0" solo se mantiene)
+                    this.value = this.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
                 };
                 i.onchange = function() {
                     // Usamos la versión inteligente: permite ingresar cantidad total en el campo Unidades
                     this.manager.setSmartQtyUnidadesByIndex(parseInt(this.dataset.index), parseInt(this.value) || 0);
                 };
+                i.onkeydown = confirmarConEnter;
                 i.manager = this; // referencia a la instancia
             });
 
             // eventos para cajas
             this.$all('.qty-input-cajas').forEach(i => {
+                i.onfocus = seleccionarAlFocar;
+                i.onmouseup = preservarSeleccion;
+                i.ontouchend = preservarSeleccion;
                 i.oninput = function() {
-                    this.value = this.value.replace(/[^0-9]/g, '');
+                    // solo digitos, sin ceros a la izquierda ("04" se muestra como "4"; el "0" solo se mantiene)
+                    this.value = this.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
                 };
                 i.onchange = function() {
                     this.manager.setQtyCajasByIndex(parseInt(this.dataset.index), parseInt(this.value) || 0);
                 };
+                i.onkeydown = confirmarConEnter;
                 i.manager = this;
             });
 
@@ -2799,7 +2828,7 @@ class ProviderSearchManager {
                 utils.abrir('modalDetalleInventario');
 
                 document.getElementById('tablaLotesDetalle').innerHTML =
-                    '<tr><td colspan="5" style="text-align:center;"><ion-icon name="hourglass-outline"></ion-icon> Cargando...</td></tr>';
+                        '<tr><td colspan="6" style="text-align:center;"><ion-icon name="hourglass-outline"></ion-icon> Cargando...</td></tr>';
 
                 try {
                     const data = await utils.ajax({
@@ -2826,13 +2855,13 @@ class ProviderSearchManager {
                         <tr>
                             <td>${lote.numero_lote}</td>
                             <td>${utils.formatearNumero(lote.unidades)}</td>
-                            <td>${utils.formatearMoneda(lote.precio)}</td>
+                            <td>${utils.formatearMoneda(lote.precio_lista)}</td><td>${utils.formatearMoneda(lote.precio)}</td>
                             <td>${utils.formatearFecha(lote.vencimiento)}</td>
                             <td>${lote.sucursal}</td>
                         </tr>
                     `).join('');
                     } else {
-                        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;"><ion-icon name="information-circle-outline"></ion-icon> Sin lotes</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;"><ion-icon name="information-circle-outline"></ion-icon> Sin lotes</td></tr>';
                     }
 
                 } catch (error) {

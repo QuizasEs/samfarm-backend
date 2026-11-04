@@ -11,7 +11,7 @@ define('SIAT_MODO', 'PILOTO');
 define('SIAT_AMBIENTE', 2);
 define('SIAT_MODALIDAD', 1);
 define('SIAT_COD_SISTEMA', '373641B66F08A38C69CE');
-define('SIAT_TOKEN', 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJtYXJ0aW55YW5hMTc0QGdtYWlsLmNvbSIsImNvZGlnb1Npc3RlbWEiOiIzNzM2NDFCNjZGMDhBMzhDNjlDRSIsIm5pdCI6Ikg0c0lBQUFBQUFBQUFETXpNREF6TURBM01EUUdBTWxsYVhNS0FBQUEiLCJpZCI6NTI2MTYyNCwiZXhwIjoxNzI4Nzg0OTI0LCJpYXQiOjE3ODYzMTkyOTQsIm5pdERlbGVnYWRvIjo2MDA2MDA3MDEzLCJzdWJjaXN0ZW1hIjoiU0ZFIn0.v8f1k7jyOF7lc7CaRdlAB799OGSqBI8gk33zwSUNN5Fb_sJvzXJr8oCV8bFBpQCaQS8aSIKcFSNoiHhGFygTAg');
+define('SIAT_TOKEN', 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJtYXJ0aW55YW5hMTc0QGdtYWlsLmNvbSIsImNvZGlnb1Npc3RlbWEiOiIzNzM2NDFCNjZGMDhBMzhDNjlDRSIsIm5pdCI6Ikg0c0lBQUFBQUFBQUFETXpNREF6TURBM01EUUdBTWxsYVhNS0FBQUEiLCJpZCI6NTA2MTYyNCwiZXhwIjoxNzk2MTEzOTU3LCJpYXQiOjE3OTI3NTg3MjcsIm5pdERlbGVnYWRvIjo2MDA2MDA3MDEzLCJzdWJzaXN0ZW1hIjoiU0ZFIn0.ryeruyKmP8bUWzhDfnulNIW39LIgyesGcX_Mkv6peUrPVath6gbvN2w0gq90e9LuQRc0boFsJAuoZvcWA63kUg');
 define('SIAT_NIT', '6006007013');
 
 define('SIAT_URLS', [
@@ -31,7 +31,8 @@ echo "=== DEBUG ETAPA 1 - Obtención CUIS y CUFD (todas las sucursales) ===\n\n"
 
 // 1. Conexión a BD
 try {
-    $pdo = new PDO("mysql:host=localhost;dbname=samfarm_db", "root", "");
+    /* $pdo = new PDO("mysql:host=localhost;dbname=samfarm_db", "root", ""); */
+    $pdo = new PDO("mysql:host=localhost;dbname=samfarm_db", "web_app_user", "2025sqlpass");
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     echo "✅ Conexión BD OK\n\n";
 } catch (PDOException $e) {

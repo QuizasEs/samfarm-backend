@@ -20,6 +20,22 @@
 $peticionAjax = true;
 chdir(__DIR__);
 
+/* ============================================================
+   DEBUG VISUAL PARA EJECUCION WEB
+   ============================================================ */
+$esWeb = php_sapi_name() !== 'cli';
+
+function debugLineValidar($texto, $tipo = 'info')
+{
+    global $esWeb;
+    if ($esWeb) {
+        $clase = $tipo === 'ok' ? 'ok' : ($tipo === 'fail' ? 'fail' : ($tipo === 'warn' ? 'warn' : 'info'));
+        echo "<span class='$clase'>$texto</span><br>\n";
+    } else {
+        echo $texto . "\n";
+    }
+}
+
 require_once dirname(__DIR__) . '/config/SERVER.php';
 require_once dirname(__DIR__) . '/config/siat.php';
 require_once dirname(__DIR__) . '/models/siatModel.php';

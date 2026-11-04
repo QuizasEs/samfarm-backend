@@ -144,15 +144,22 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                             <input type="text" class="inp" name="CodigoBarras_reg" maxlength="100" placeholder="Código de barras opcional">
                         </div>
                     </div>
+                    <div class="fr1">
+                        <div class="fg">
+                            <label class="fl">Código Producto SIN (SIAT)</label>
+                            <select class="sel" name="CodigoSin_reg" id="sel_CodigoSin_reg">
+                                <option value="">Sin código SIN</option>
+                                <?php foreach ($datos_select['productos_siat'] as $sp) { ?>
+                                    <option value="<?php echo $sp['pro_codigo'] ?>"><?php echo $sp['pro_codigo'] ?> - <?php echo $sp['pro_descripcion'] ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
+                    </div>
                     <div class="fr">
                         <div class="fg">
                             <label class="fl">Uso Farmacológico</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Uso_reg" placeholder="Buscar uso..." autocomplete="off">
-                                <div id="dd_Uso_reg_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Uso_reg" id="sel_Uso_reg" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Uso_reg" id="sel_Uso_reg" required>
+                                <option value="">Seleccione uso...</option>
                                 <?php foreach ($datos_select['uso_farmacologico'] as $uso) { ?>
                                     <option value="<?php echo $uso['uf_id'] ?>"><?php echo $uso['uf_nombre'] ?></option>
                                 <?php } ?>
@@ -160,12 +167,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                         </div>
                         <div class="fg">
                             <label class="fl">Forma Farmacéutica</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Forma_reg" placeholder="Buscar forma..." autocomplete="off">
-                                <div id="dd_Forma_reg_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Forma_reg" id="sel_Forma_reg" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Forma_reg" id="sel_Forma_reg" required>
+                                <option value="">Seleccione forma...</option>
                                 <?php foreach ($datos_select['forma_farmaceutica'] as $forma) { ?>
                                     <option value="<?php echo $forma['ff_id'] ?>"><?php echo $forma['ff_nombre'] ?></option>
                                 <?php } ?>
@@ -176,12 +179,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
 
                         <div class="fg">
                             <label class="fl">Vía de Administración</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Via_reg" placeholder="Buscar vía..." autocomplete="off">
-                                <div id="dd_Via_reg_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Via_reg" id="sel_Via_reg" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Via_reg" id="sel_Via_reg" required>
+                                <option value="">Seleccione vía...</option>
                                 <?php foreach ($datos_select['via_administracion'] as $via) { ?>
                                     <option value="<?php echo $via['vd_id'] ?>"><?php echo $via['vd_nombre'] ?></option>
                                 <?php } ?>
@@ -189,12 +188,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                         </div>
                         <div class="fg">
                             <label class="fl">Proveedor (Laboratorio)</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Proveedor_reg" placeholder="Buscar proveedor..." autocomplete="off">
-                                <div id="dd_Proveedor_reg_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Proveedor_reg" id="sel_Proveedor_reg" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Proveedor_reg" id="sel_Proveedor_reg" required>
+                                <option value="">Seleccione proveedor...</option>
                                 <?php foreach ($datos_select['proveedores'] as $proveedor) { ?>
                                     <option value="<?php echo $proveedor['pr_id'] ?>"><?php echo $proveedor['pr_razon_social'] ?></option>
                                 <?php } ?>
@@ -257,15 +252,22 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                             <input type="text" class="inp" name="CodigoBarras_up" maxlength="100" placeholder="Código de barras opcional">
                         </div>
                     </div>
+                    <div class="fr1">
+                        <div class="fg">
+                            <label class="fl">Código Producto SIN (SIAT)</label>
+                            <select class="sel" name="CodigoSin_up" id="sel_CodigoSin_up">
+                                <option value="">Sin código SIN</option>
+                                <?php foreach ($datos_select['productos_siat'] as $sp) { ?>
+                                    <option value="<?php echo $sp['pro_codigo'] ?>"><?php echo $sp['pro_codigo'] ?> - <?php echo $sp['pro_descripcion'] ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
+                    </div>
                     <div class="fr">
                         <div class="fg">
                             <label class="fl">Uso Farmacológico</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Uso_up" placeholder="Buscar uso..." autocomplete="off">
-                                <div id="dd_Uso_up_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Uso_up" id="sel_Uso_up" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Uso_up" id="sel_Uso_up" required>
+                                <option value="">Seleccione uso...</option>
                                 <?php foreach ($datos_select['uso_farmacologico'] as $uso) { ?>
                                     <option value="<?php echo $uso['uf_id'] ?>"><?php echo $uso['uf_nombre'] ?></option>
                                 <?php } ?>
@@ -273,12 +275,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                         </div>
                         <div class="fg">
                             <label class="fl">Forma Farmacéutica</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Forma_up" placeholder="Buscar forma..." autocomplete="off">
-                                <div id="dd_Forma_up_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Forma_up" id="sel_Forma_up" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Forma_up" id="sel_Forma_up" required>
+                                <option value="">Seleccione forma...</option>
                                 <?php foreach ($datos_select['forma_farmaceutica'] as $forma) { ?>
                                     <option value="<?php echo $forma['ff_id'] ?>"><?php echo $forma['ff_nombre'] ?></option>
                                 <?php } ?>
@@ -288,12 +286,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                     <div class="fr">
                         <div class="fg">
                             <label class="fl">Vía de Administración</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Via_up" placeholder="Buscar vía..." autocomplete="off">
-                                <div id="dd_Via_up_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Via_up" id="sel_Via_up" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Via_up" id="sel_Via_up" required>
+                                <option value="">Seleccione vía...</option>
                                 <?php foreach ($datos_select['via_administracion'] as $via) { ?>
                                     <option value="<?php echo $via['vd_id'] ?>"><?php echo $via['vd_nombre'] ?></option>
                                 <?php } ?>
@@ -301,12 +295,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                         </div>
                         <div class="fg">
                             <label class="fl">Proveedor (Laboratorio)</label>
-                            <div class="search-wrapper" style="position: relative;">
-                                <input type="text" class="inp" id="dd_Proveedor_up" placeholder="Buscar proveedor..." autocomplete="off">
-                                <div id="dd_Proveedor_up_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
-                            </div>
-                            <select class="sel" name="Proveedor_up" id="sel_Proveedor_up" required style="display: none;">
-                                <option value=""></option>
+                            <select class="sel" name="Proveedor_up" id="sel_Proveedor_up" required>
+                                <option value="">Seleccione proveedor...</option>
                                 <?php foreach ($datos_select['proveedores'] as $proveedor) { ?>
                                     <option value="<?php echo $proveedor['pr_id'] ?>"><?php echo $proveedor['pr_razon_social'] ?></option>
                                 <?php } ?>

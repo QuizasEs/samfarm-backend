@@ -6,7 +6,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Validar sesión y permisos (Admin y Gerente)
 session_start(['name' => 'SMP']);
-if (!isset($_SESSION['id_smp']) || !in_array($_SESSION['rol_smp'], [1, 2])) {
+if (!isset($_SESSION['id_smp']) || !in_array($_SESSION['rol_smp'], [1])) {
     echo json_encode([
         "Alerta" => "simple",
         "Titulo" => "Sesión Expirada o Permiso Denegado",

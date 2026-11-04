@@ -24,7 +24,7 @@ class ventaModel extends mainModel
                 SELECT lm_id, lm_cant_actual_unidades, lm_cant_actual_cajas, lm_cant_blister, lm_cant_unidad, lm_precio_venta, lm_precio_compra, lm_precio_min_u
                 FROM lote_medicamento
                 WHERE med_id = :med_id AND su_id = :su_id AND lm_estado = 'activo' AND lm_cant_actual_unidades > 0
-                ORDER BY lm_fecha_ingreso ASC, lm_fecha_vencimiento ASC
+                ORDER BY lm_fecha_vencimiento ASC, lm_id ASC
             ");
         $stmt->bindParam(":med_id", $med_id, PDO::PARAM_INT);
         $stmt->bindParam(":su_id", $sucursal_id, PDO::PARAM_INT);
@@ -1271,11 +1271,11 @@ class ventaModel extends mainModel
 
         // Pie
         $pdf->SetFont('Arial', 'I', 7);
-        $pdf->Cell(0, 4, utf8_decode('¡Gracias por su compra!'), 0, 1, 'C');
+        $pdf->Cell(0, 4, ('Gracias por su compra'), 0, 1, 'C');
         if ($esFactura) {
-            $pdf->Cell(0, 4, utf8_decode('Documento fiscal electrónico emitido ante el SIN.'), 0, 1, 'C');
+            $pdf->Cell(0, 4, ('Documento fiscal electrónico emitido ante el SIN.'), 0, 1, 'C');
         } else {
-            $pdf->Cell(0, 4, utf8_decode('Este documento es una nota de venta.'), 0, 1, 'C');
+            $pdf->Cell(0, 4, ('Este documento es una nota de venta.'), 0, 1, 'C');
         }
 
         $contenido_pdf = $pdf->Output('S');

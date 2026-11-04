@@ -365,6 +365,6 @@ class ingresoMasivoModel extends mainModel
     {
         // Asegurarnos de que el ID esté en los datos
         $datos['ID'] = $lm_id;
-        return loteModel::actualizar_lote_model($datos);
+        return loteModel::actualizar_lote_model(null, $datos);
     }
 }

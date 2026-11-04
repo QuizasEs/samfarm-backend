@@ -68,9 +68,18 @@ class transferirModel extends mainModel
 
         $params = [':su_id' => $su_id];
 
+        /* Dividir el termino en palabras individuales. Cada palabra se busca de
+           forma independiente en los campos del lote, y las palabras se unen con
+           AND. Asi "paracetamol 500" encuentra "PARACETAMOL X 500 MG" aunque las
+           palabras no sean consecutivas ni esten en el mismo campo. Mismo patron
+           que ajusteInventarioCompletoModel, inventarioModel y ventaModel. */
         if ($busqueda) {
-            $sql .= " AND (m.med_nombre_quimico LIKE :busqueda OR lm.lm_numero_lote LIKE :busqueda)";
-            $params[':busqueda'] = "%{$busqueda}%";
+            $palabras = array_values(array_filter(array_map('trim', explode(' ', $busqueda)), 'strlen'));
+            foreach ($palabras as $i => $palabra) {
+                $param = ":busqueda{$i}";
+                $sql .= " AND (m.med_nombre_quimico LIKE {$param} OR lm.lm_numero_lote LIKE {$param})";
+                $params[$param] = '%' . $palabra . '%';
+            }
         }
 
         if ($fecha_venc_max) {
@@ -112,9 +121,16 @@ class transferirModel extends mainModel
 
         $params = [':su_id' => $su_id];
 
+        /* Mismo filtro palabra por palabra que en buscar_lotes_disponibles_model:
+           el conteo debe usar la misma logica que el listado, o la paginacion
+           se desincroniza (contaria distinto a lo que se muestra). */
         if ($busqueda) {
-            $sql .= " AND (m.med_nombre_quimico LIKE :busqueda OR lm.lm_numero_lote LIKE :busqueda)";
-            $params[':busqueda'] = "%{$busqueda}%";
+            $palabras = array_values(array_filter(array_map('trim', explode(' ', $busqueda)), 'strlen'));
+            foreach ($palabras as $i => $palabra) {
+                $param = ":busqueda{$i}";
+                $sql .= " AND (m.med_nombre_quimico LIKE {$param} OR lm.lm_numero_lote LIKE {$param})";
+                $params[$param] = '%' . $palabra . '%';
+            }
         }
 
         if ($fecha_venc_max) {

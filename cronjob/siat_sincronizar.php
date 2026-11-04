@@ -72,6 +72,37 @@ if (isset($_GET['all'])) {
     $suId = 1;
 }
 
+/* ============================================================
+   DEBUG VISUAL PARA EJECUCION WEB
+   ============================================================ */
+$esWeb = php_sapi_name() !== 'cli';
+if ($esWeb) {
+    echo "<html><head><meta charset='utf-8'><style>
+        body{font-family:monospace;background:#f4f4f4;color:#333;padding:20px;}
+        h2{color:#1a5f7a;} .ok{color:#0a0;} .fail{color:#c00;} .warn{color:#c70;}
+        table{border-collapse:collapse;width:100%;margin-top:10px;}
+        th,td{border:1px solid #ccc;padding:6px;text-align:left;}
+        th{background:#e1f0f4;} tr:nth-child(even){background:#fafafa;}
+        .seccion{border:1px solid #999;padding:8px;margin:10px 0;background:#fff;}
+        .resumen{font-weight:bold;margin-top:15px;}
+    </style></head><body>";
+    echo "<h2>SIAT Sincronización - Debug Visual</h2>";
+    echo "<p><strong>Hora:</strong> " . date('Y-m-d H:i:s') . "</p>";
+    echo "<p><strong>Modo:</strong> " . ($procesarTodos ? 'TODAS LAS SUCURSALES' : 'Sucursal única (su_id=' . $suId . ')') . "</p>";
+    echo "<div class='seccion'>";
+}
+
+function debugLine($texto, $tipo = 'info')
+{
+    global $esWeb;
+    if ($esWeb) {
+        $clase = $tipo === 'ok' ? 'ok' : ($tipo === 'fail' ? 'fail' : ($tipo === 'warn' ? 'warn' : 'info'));
+        echo "<span class='$clase'>$texto</span><br>\n";
+    } else {
+        echo $texto . "\n";
+    }
+}
+
 /* Minutos que le quedan a una vigencia, o null si no hay fecha guardada. */
 function minutosRestantes($vigencia)
 {
@@ -131,6 +162,11 @@ try {
            vigencias y no se vuelve a tocar la base dentro del bucle. */
         $salud = siatModel::estadoCajaParaFacturacion($suId, null);
         $hecho = [];
+        if ($esWeb) {
+            echo "<h3>Sucursal su_id={$suId}</h3>";
+            echo "<table>";
+            echo "<tr><th>Campo</th><th>Valor actual en BD</th><th>Estado</th></tr>";
+        }
 
         // --- 1) CUIS -------------------------------------------------------
         if (haceFalta($salud['cuis_vigencia'], SIAT_SYNC_MARGEN_CUIS_MIN)) {
@@ -139,15 +175,23 @@ try {
                 $guardado = vigenciaEnBase($suId, 'cuis_vigencia');
                 if ($guardado && minutosRestantes($guardado) > 0) {
                     $hecho[] = 'CUIS renovado hasta ' . $guardado;
+                    debugLine("CUIS: renovado hasta {$guardado} (su_id={$suId})", 'ok');
+                    if ($esWeb) echo "<tr><td>CUIS vigente_hasta</td><td>{$guardado}</td><td class='ok'>Renovado</td></tr>";
                 } else {
                     $hecho[] = 'CUIS NO guardado';
+                    debugLine("CUIS: NO guardado (su_id={$suId})", 'fail');
+                    if ($esWeb) echo "<tr><td>CUIS vigente_hasta</td><td>{$salud['cuis_vigencia']}</td><td class='fail'>NO guardado</td></tr>";
                 }
             } catch (Exception $e) {
                 error_log("SIAT obtenerCUIS su_id={$suId}: " . $e->getMessage());
                 $hecho[] = 'CUIS FALLO';
+                debugLine("CUIS: FALLO - " . $e->getMessage() . " (su_id={$suId})", 'fail');
+                if ($esWeb) echo "<tr><td>CUIS vigente_hasta</td><td>{$salud['cuis_vigencia']}</td><td class='fail'>FALLO: " . htmlspecialchars($e->getMessage()) . "</td></tr>";
             }
         } else {
             $hecho[] = 'CUIS vigente hasta ' . $salud['cuis_vigencia'];
+            debugLine("CUIS: vigente hasta {$salud['cuis_vigencia']} (su_id={$suId})", 'ok');
+            if ($esWeb) echo "<tr><td>CUIS vigente_hasta</td><td>{$salud['cuis_vigencia']}</td><td class='ok'>Vigente</td></tr>";
         }
 
         // --- 2) Catalogos --------------------------------------------------
@@ -157,12 +201,18 @@ try {
 
         if ($catalogoVigente) {
             $hecho[] = 'catalogos al dia (' . $ultimaSync . ')';
+            debugLine("Catalogos: al dia (ultima sync {$ultimaSync}) (su_id={$suId})", 'ok');
+            if ($esWeb) echo "<tr><td>Catalogos</td><td>{$ultimaSync}</td><td class='ok'>Al día</td></tr>";
         } else {
             $res = siatModel::sincronizarCatalogos($suId);
             if ($res === false) {
                 $hecho[] = 'catalogos FALLO';
+                debugLine("Catalogos: FALLO al sincronizar (su_id={$suId})", 'fail');
+                if ($esWeb) echo "<tr><td>Catalogos</td><td>-</td><td class='fail'>FALLO</td></tr>";
             } else {
                 $hecho[] = 'catalogos=' . json_encode($res);
+                debugLine("Catalogos: sincronizados - " . json_encode($res) . " (su_id={$suId})", 'ok');
+                if ($esWeb) echo "<tr><td>Catalogos</td><td>" . htmlspecialchars(json_encode($res)) . "</td><td class='ok'>Sincronizados</td></tr>";
             }
         }
 
@@ -172,18 +222,33 @@ try {
             $guardado = vigenciaEnBase($suId, 'cufd_vigencia');
             if ($guardado && minutosRestantes($guardado) > 0) {
                 $hecho[] = 'CUFD renovado hasta ' . $guardado;
+                debugLine("CUFD: renovado hasta {$guardado} (su_id={$suId})", 'ok');
+                if ($esWeb) echo "<tr><td>CUFD vigente_hasta</td><td>{$guardado}</td><td class='ok'>Renovado</td></tr>";
             } else {
                 $hecho[] = 'CUFD NO guardado';
+                debugLine("CUFD: NO guardado (su_id={$suId})", 'fail');
+                if ($esWeb) echo "<tr><td>CUFD vigente_hasta</td><td>{$salud['cufd_vigencia']}</td><td class='fail'>NO guardado (vencido o nulo)</td></tr>";
             }
         } else {
             $hecho[] = 'CUFD vigente hasta ' . $salud['cufd_vigencia'];
+            debugLine("CUFD: vigente hasta {$salud['cufd_vigencia']} (su_id={$suId})", 'ok');
+            if ($esWeb) echo "<tr><td>CUFD vigente_hasta</td><td>{$salud['cufd_vigencia']}</td><td class='ok'>Vigente</td></tr>";
         }
 
+        if ($esWeb) {
+            echo "</table>";
+            echo "<p><strong>Resultado su_id={$suId}:</strong> " . implode(' | ', $hecho) . "</p>";
+        } else {
         echo date('Y-m-d H:i:s') . " - SIAT su_id={$suId}: " . implode(' | ', $hecho) . "\n";
     }
 
     exit(0);
-} catch (Exception $e) {
+    }
+    } catch (Exception $e) {
     echo date('Y-m-d H:i:s') . " - SIAT ERROR: " . $e->getMessage() . "\n";
     exit(1);
+}
+
+if ($esWeb) {
+    echo "</body></html>";
 }

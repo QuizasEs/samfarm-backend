@@ -44,6 +44,18 @@ class medicamentoController extends medicamentoModel
         $descripcion = mainModel::limpiar_cadena($_POST['Descripcion_reg']);
         $presentacion = mainModel::limpiar_cadena($_POST['Presentacion_reg']);
         $codigoBarras = mainModel::limpiar_cadena($_POST['CodigoBarras_reg']);
+        /* Código de producto del catálogo SIAT (siat_productos.pro_codigo).
+           Se guarda como string porque med_codigo_sin es varchar y referencia
+           un código del catálogo oficial del SIN, no un número entero. */
+        $codigoSin = mainModel::limpiar_cadena($_POST['CodigoSin_reg']);
+        /* "Sin codigo SIN" llega como cadena vacia. med_codigo_sin tiene FK a
+           siat_productos, y MySQL trata '' como un valor distinto de NULL: '' no
+           existe en el catalogo y viola la FK (error 1452) al guardar. NULL si se
+           permite (la columna es anulable), asi que el vacio se convierte en NULL
+           para que un medicamento sin homologacion se pueda registrar. */
+        if ($codigoSin === '') {
+            $codigoSin = null;
+        }
 
         $uso = mainModel::limpiar_cadena($_POST['Uso_reg']);
         $forma = mainModel::limpiar_cadena($_POST['Forma_reg']);
@@ -129,7 +141,8 @@ class medicamentoController extends medicamentoModel
             "Via" => $via,
             "Proveedor" => $proveedor,
             "Descripcion" => $descripcion,
-            "CodigoBarras" => $codigoBarras
+            "CodigoBarras" => $codigoBarras,
+            "CodigoSin" => $codigoSin
         ];
         $agregar_datos = medicamentoModel::agregar_medicamento_model($datos_med);
 
@@ -398,6 +411,13 @@ class medicamentoController extends medicamentoModel
         $descripcion   = mainModel::limpiar_cadena($_POST['Descripcion_up']);
         $presentacion  = mainModel::limpiar_cadena($_POST['Presentacion_up']);
         $codigoBarras  = mainModel::limpiar_cadena($_POST['CodigoBarras_up']);
+        /* Código de producto del catálogo SIAT (siat_productos.pro_codigo) */
+        $codigoSin     = mainModel::limpiar_cadena($_POST['CodigoSin_up']);
+        /* Vacio -> NULL: '' viola la FK a siat_productos (ver agregar). Asi un
+           medicamento sin homologacion se puede editar y quedar en NULL. */
+        if ($codigoSin === '') {
+            $codigoSin = null;
+        }
         $uso           = mainModel::limpiar_cadena($_POST['Uso_up']);
         $forma         = mainModel::limpiar_cadena($_POST['Forma_up']);
         $via           = mainModel::limpiar_cadena($_POST['Via_up']);
@@ -492,6 +512,7 @@ class medicamentoController extends medicamentoModel
             "Forma"          => $forma,
             "Via"            => $via,
             "Proveedor"      => $proveedor,
+            "CodigoSin"      => $codigoSin,
             "Id"             => $id
         ];
         /* preguntamos si se actualizo correctamente los datos */

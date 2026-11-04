@@ -194,6 +194,7 @@ class preciosModel extends mainModel
                 'precio_nuevo' => $precio_nuevo
             ]);
             self::registrar_balance_precio_model(
+                null,
                 $lm_id,
                 $usuario_id,
                 $precio_anterior,
@@ -302,6 +303,7 @@ class preciosModel extends mainModel
                     'precio_nuevo' => $precio_nuevo
                 ]);
                 self::registrar_balance_precio_model(
+                    null,
                     $lote['lm_id'],
                     $usuario_id,
                     $lote['lm_precio_venta'],

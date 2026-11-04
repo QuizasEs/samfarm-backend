@@ -488,7 +488,7 @@ class loteController extends loteModel
             'ID' => $id
         ];
 
-        $actualizado = loteModel::actualizar_lote_model($datos_up);
+        $actualizado = loteModel::actualizar_lote_model(null, $datos_up);
 
         if ($actualizado->rowCount() == 1) {
             $precio_cambio = ($precio_venta != ($lote['lm_precio_venta'] ?? 0));
@@ -497,6 +497,7 @@ class loteController extends loteModel
                 try {
                     require_once '../models/preciosModel.php'; // Asegurar carga del modelo
                     preciosModel::registrar_balance_precio_model(
+                        null,
                         $id,
                         $_SESSION['id_smp'],
                         $lote['lm_precio_venta'] ?? 0,
@@ -561,7 +562,7 @@ class loteController extends loteModel
                 'hl_accion' => 'ajuste',
                 'hl_descripcion' => 'Actualización de datos del lote (cantidades/precios/fecha de vencimiento)'
             ];
-            loteModel::registrar_historial_lote_model($historial);
+            loteModel::registrar_historial_lote_model(null, $historial);
 
             $alerta = [
                 'Alerta' => 'recargar',
@@ -681,7 +682,7 @@ class loteController extends loteModel
             "hl_accion" => "activacion",
             "hl_descripcion" => "Lote activado por " . $usuario_name
         ];
-        $historial_resultado = loteModel::registrar_historial_lote_model($datos_historial);
+        $historial_resultado = loteModel::registrar_historial_lote_model(null, $datos_historial);
 
         if ($historial_resultado->rowCount() <= 0) {
             $alerta = [

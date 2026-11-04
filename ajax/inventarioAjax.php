@@ -51,6 +51,31 @@ if (isset($_GET['inventarioAjax']) && $_GET['inventarioAjax'] == "exportar_pdf")
     exit();
 }
 
+if (isset($_GET['inventarioAjax']) && $_GET['inventarioAjax'] == "exportar_reabastecimiento") {
+
+    session_start(['name' => 'SMP']);
+
+    // Verificar sesión y permisos
+    if (!isset($_SESSION['id_smp']) || empty($_SESSION['id_smp'])) {
+        echo "Sesión expirada. Por favor inicie sesión nuevamente.";
+        exit();
+    }
+
+    // Solo administradores pueden generar el informe de reabastecimiento
+    $rol_usuario = $_SESSION['rol_smp'] ?? 0;
+    if ($rol_usuario != 1) {
+        echo "No tiene permisos para generar el informe de reabastecimiento.";
+        exit();
+    }
+
+    // Procesar informe de reabastecimiento
+    require_once "../controllers/inventarioController.php";
+    $ins_inventario = new inventarioController();
+    $ins_inventario->exportar_reabastecimiento_controller();
+    exit();
+}
+
+
 if (isset($_POST['inventarioAjax'])) {
 
     // Iniciamos sesiรณn para validar permisos
