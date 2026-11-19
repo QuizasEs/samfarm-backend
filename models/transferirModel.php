@@ -226,52 +226,21 @@ class transferirModel extends mainModel
             throw new Exception("No se pudo descontar stock del lote");
         }
 
+        $check = mainModel::conectar()->prepare("SELECT lm_cant_actual_unidades FROM lote_medicamento WHERE lm_id = :lm_id");
+        $check->execute([':lm_id' => $lm_id]);
+        $row = $check->fetch(PDO::FETCH_ASSOC);
+
+        if ($row && (int)$row['lm_cant_actual_unidades'] <= 0) {
+            $upd = mainModel::conectar()->prepare("UPDATE lote_medicamento SET lm_estado = 'terminado', lm_actualizado_en = NOW() WHERE lm_id = :lm_id");
+            $upd->execute([':lm_id' => $lm_id]);
+        }
+
         return $stmt;
     }
 
     protected static function descontar_inventario_model($med_id, $su_id, $cajas, $unidades, $valorado, $lm_id = null)
     {
-        // Si tenemos lm_id específico, calcular cajas proporcionalmente al lote
-        if ($lm_id) {
-            $sql = "UPDATE inventarios
-                    SET inv_total_cajas = GREATEST(0, inv_total_cajas - CEIL(:unidades / COALESCE((
-                        SELECT (lm_cant_blister * lm_cant_unidad)
-                        FROM lote_medicamento
-                        WHERE lm_id = :lm_id
-                    ), 1))),
-                        inv_total_unidades = GREATEST(0, inv_total_unidades - :unidades),
-                        inv_total_valorado = GREATEST(0, inv_total_valorado - :valorado),
-                        inv_actualizado_en = NOW()
-                    WHERE med_id = :med_id AND su_id = :su_id";
-
-            $stmt = mainModel::conectar()->prepare($sql);
-            $stmt->execute([
-                ':unidades' => $unidades,
-                ':valorado' => $valorado,
-                ':lm_id' => $lm_id,
-                ':med_id' => $med_id,
-                ':su_id' => $su_id
-            ]);
-        } else {
-            // Fallback: sustracción directa (para casos donde no se especifica lote)
-            $sql = "UPDATE inventarios
-                    SET inv_total_cajas = GREATEST(0, inv_total_cajas - :cajas),
-                        inv_total_unidades = GREATEST(0, inv_total_unidades - :unidades),
-                        inv_total_valorado = GREATEST(0, inv_total_valorado - :valorado),
-                        inv_actualizado_en = NOW()
-                    WHERE med_id = :med_id AND su_id = :su_id";
-
-            $stmt = mainModel::conectar()->prepare($sql);
-            $stmt->execute([
-                ':cajas' => $cajas,
-                ':unidades' => $unidades,
-                ':valorado' => $valorado,
-                ':med_id' => $med_id,
-                ':su_id' => $su_id
-            ]);
-        }
-
-        return $stmt;
+        return self::recalcular_inventario_desde_lotes($su_id, $med_id);
     }
 
     protected static function registrar_movimiento_inventario_model($datos)
@@ -546,43 +515,53 @@ class transferirModel extends mainModel
 
     protected static function actualizar_inventario_destino_model($med_id, $su_destino, $cajas, $unidades, $valorado)
     {
-        $sql = "SELECT inv_id FROM inventarios WHERE med_id = :med_id AND su_id = :su_id LIMIT 1";
-        $stmt = mainModel::conectar()->prepare($sql);
-        $stmt->execute([':med_id' => $med_id, ':su_id' => $su_destino]);
-        $inv = $stmt->fetch(PDO::FETCH_ASSOC);
+        return self::recalcular_inventario_desde_lotes($su_destino, $med_id);
+    }
 
-        if ($inv) {
-            $sql = "UPDATE inventarios
-                    SET inv_total_cajas = inv_total_cajas + :cajas,
-                        inv_total_unidades = inv_total_unidades + :unidades,
-                        inv_total_valorado = inv_total_valorado + :valorado,
-                        inv_actualizado_en = NOW()
-                    WHERE inv_id = :inv_id";
-            
-            $stmt = mainModel::conectar()->prepare($sql);
-            $stmt->execute([
-                ':inv_id' => $inv['inv_id'],
-                ':cajas' => $cajas,
-                ':unidades' => $unidades,
-                ':valorado' => $valorado
-            ]);
-        } else {
-            $sql = "INSERT INTO inventarios
-                    (med_id, su_id, inv_total_cajas, inv_total_unidades, inv_total_valorado)
-                    VALUES
-                    (:med_id, :su_id, :cajas, :unidades, :valorado)";
-            
-            $stmt = mainModel::conectar()->prepare($sql);
-            $stmt->execute([
-                ':med_id' => $med_id,
-                ':su_id' => $su_destino,
-                ':cajas' => $cajas,
-                ':unidades' => $unidades,
-                ':valorado' => $valorado
-            ]);
-        }
+    protected static function recalcular_inventario_desde_lotes($su_id, $med_id)
+    {
+        $db = mainModel::conectar();
 
-        return $stmt;
+        $stmt = $db->prepare("
+            SELECT 
+                COALESCE(SUM(lm_cant_actual_cajas), 0) AS total_cajas,
+                COALESCE(SUM(lm_cant_actual_unidades), 0) AS total_unidades,
+                COALESCE(SUM(lm_cant_actual_unidades * lm_precio_compra), 0) AS total_valorado
+            FROM lote_medicamento
+            WHERE med_id = :med_id AND su_id = :su_id AND lm_estado = 'activo'
+        ");
+        $stmt->execute([
+            ':med_id' => $med_id,
+            ':su_id' => $su_id
+        ]);
+        $totales = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $total_cajas = (int)($totales['total_cajas'] ?? 0);
+        $total_unidades = (int)($totales['total_unidades'] ?? 0);
+        $total_valorado = (float)($totales['total_valorado'] ?? 0);
+
+        $sql_update = $db->prepare("
+            INSERT INTO inventarios
+                (med_id, su_id, inv_total_cajas, inv_total_unidades, inv_total_valorado,
+                 inv_creado_en, inv_actualizado_en)
+            VALUES
+                (:med_id, :su_id, :total_cajas, :total_unidades, :total_valorado,
+                 NOW(), NOW())
+            ON DUPLICATE KEY UPDATE
+                inv_total_cajas = VALUES(inv_total_cajas),
+                inv_total_unidades = VALUES(inv_total_unidades),
+                inv_total_valorado = VALUES(inv_total_valorado),
+                inv_actualizado_en = NOW()
+        ");
+        $sql_update->execute([
+            ':med_id' => $med_id,
+            ':su_id' => $su_id,
+            ':total_cajas' => $total_cajas,
+            ':total_unidades' => $total_unidades,
+            ':total_valorado' => $total_valorado
+        ]);
+
+        return $sql_update;
     }
 
     protected static function registrar_movimiento_entrada_model($datos)

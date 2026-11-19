@@ -176,6 +176,10 @@ class transferirController extends transferirModel
                     throw new Exception("Stock insuficiente en lote " . ($lote['lm_numero_lote'] ?? 'desconocido'));
                 }
 
+                if ($lote['lm_cant_actual_unidades'] < $cantidad_unidades) {
+                    throw new Exception("Stock de unidades insuficiente en lote " . ($lote['lm_numero_lote'] ?? 'desconocido'));
+                }
+
                 $subtotal = $cantidad_cajas * $lote['lm_precio_compra'];
 
                 $datos_detalle = [
@@ -288,6 +292,21 @@ class transferirController extends transferirModel
                 $total_cajas += $cantidad_cajas;
                 $total_unidades += $cantidad_unidades;
                 $total_valorado += $subtotal;
+            }
+
+            $meds_origen = array_unique(array_column($items, 'med_id'));
+            foreach ($meds_origen as $med_id) {
+                transferirModel::recalcular_inventario_desde_lotes($su_origen, $med_id);
+            }
+
+            $meds_destino = [];
+            foreach ($items as $item) {
+                $meds_destino[$item['med_id']][] = $item['su_destino'];
+            }
+            foreach ($meds_destino as $med_id => $sucursales) {
+                foreach (array_unique($sucursales) as $su_destino) {
+                    transferirModel::recalcular_inventario_desde_lotes($su_destino, $med_id);
+                }
             }
 
             transferirModel::actualizar_totales_transferencia_model($tr_id, $total_cajas, $total_unidades, $total_valorado);

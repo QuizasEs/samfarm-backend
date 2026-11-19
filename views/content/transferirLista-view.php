@@ -267,8 +267,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                         <input class="inp" type="number" id="modal-cantidad-cajas-transfer" min="1" required>
                     </div>
                     <div class="fg">
-                        <label class="fl">Equivale a (unidades)</label>
-                        <input class="inp" type="number" id="modal-cantidad-unidades-transfer" readonly>
+                        <label class="fl req">Cantidad (unidades)</label>
+                        <input class="inp" type="number" id="modal-cantidad-unidades-transfer" min="1" required>
                     </div>
                 </div>
 
