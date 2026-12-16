@@ -47,6 +47,10 @@ if (isset($_POST['accion'])) {
         case 'obtener_listas':
             echo $ins_ajuste->obtener_listas_controlador();
             break;
+
+        case 'crear_lote_ajuste':
+            echo $ins_ajuste->crear_lote_ajuste_controlador();
+            break;
         
         default:
             echo json_encode([

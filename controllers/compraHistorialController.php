@@ -218,6 +218,8 @@ class compraHistorialController extends compraHistorialModel
                     'descuento' => $med['dc_descuento'],
                     'subtotal' => $med['dc_subtotal'],
                     'numero_lote' => $med['lm_numero_lote'] ?? 'N/A',
+                    'sucursal_destino' => $med['sucursal_destino'] ?? 'N/A',
+                    'sucursal_destino_id' => isset($med['sucursal_destino_id']) ? (int)$med['sucursal_destino_id'] : null,
                     'estado_lote' => $estado_html,
                     'fecha_vencimiento' => $med['lm_fecha_vencimiento'] ?? null
                 ];

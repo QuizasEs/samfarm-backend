@@ -199,7 +199,7 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 </form>
             </div>
             <div class="mf">
-                <button type="button" class="btn btn-sec" onclick="MedicamentosModals.cerrarModalNuevo()">Cancelar</button>
+                <button type="button" class="btn btn-dan" onclick="MedicamentosModals.cerrarModalNuevo()">Cancelar</button>
                 <button type="button" class="btn btn-def" onclick="MedicamentosModals.guardarNuevo()">Guardar</button>
             </div>
         </div>
@@ -310,7 +310,7 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                     <ion-icon name="trash-outline"></ion-icon> Eliminar
                 </button>
                 <div class="mf-right">
-                    <button type="button" class="btn btn-sec" onclick="MedicamentosModals.cerrarModalEditar()">Cancelar</button>
+                    <button type="button" class="btn btn-dan" onclick="MedicamentosModals.cerrarModalEditar()">Cancelar</button>
                     <button type="button" class="btn btn-def" onclick="MedicamentosModals.guardarEditar()">Actualizar</button>
                 </div>
             </div>

@@ -145,7 +145,7 @@ try {
     $upd->execute([
         ':cufd'     => $cufdNuevo,
         ':control'  => $rc->codigoControl ?? null,
-        ':vigencia' => $rc->fechaVigencia ?? null,
+        ':vigencia' => ($rc->fechaVigencia ?? null) ? date('Y-m-d H:i:s', strtotime($rc->fechaVigencia)) : null,
         ':su_id'    => $suId,
     ]);
     echo "✅ CUFD actualizado en siat_configuracion\n\n";

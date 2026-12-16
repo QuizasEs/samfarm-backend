@@ -152,7 +152,7 @@ class userController extends userModel
                                         <ion-icon name="' . ($row['us_estado'] == 1 ? 'close-circle-outline' : 'checkmark-circle-outline') . '"></ion-icon> 
                                         ' . ($row['us_estado'] == 1 ? 'Desactivar' : 'Activar') . '
                                     </a>
-                                    <button type="button" class="btn btn-danger btn-sm" title="Eliminar"
+                                    <button type="button" class="btn btn-war btn-sm" title="Eliminar"
                                         onclick="event.stopPropagation(); UsuariosModals.eliminarUsuario(' . $row['us_id'] . ')">
                                         <ion-icon name="trash-outline"></ion-icon> Eliminar
                                     </button>

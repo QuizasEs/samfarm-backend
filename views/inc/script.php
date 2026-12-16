@@ -315,6 +315,9 @@
         body.dark .session-timer-expired {
             color: #ff5252;
         }
+
+        /* Ocultar timer de sesión (solo visual, no afecta backend) */
+        #sessionTimer { display: none !important; }
     </style>
 
     <div id="sessionTimer" class="session-timer-floating">
@@ -587,12 +590,24 @@
 
             if (modoEdicion && indiceEdicion !== null && listaLotes[indiceEdicion]) {
                 const numeroOriginal = listaLotes[indiceEdicion].numero;
+                const distribucionesPrevias = listaLotes[indiceEdicion].distribuciones;
+                if (Array.isArray(distribucionesPrevias) && distribucionesPrevias.length > 0) {
+                    const sumaPrevia = distribucionesPrevias.reduce((t, d) => t + (parseInt(d.unidades, 10) || 0), 0);
+                    const totalNuevo = (parseInt(datos.cantidad, 10) || 0) * (parseInt(datos.cantidad_unidades, 10) || 1);
+                    if (sumaPrevia > totalNuevo) {
+                        Swal.fire('Error', 'La cantidad ya designada (' + sumaPrevia + ' uds.) supera el nuevo total del lote (' + totalNuevo + ' uds.). Ajuste primero las designaciones en la tarjeta o restaure la cantidad.', 'error');
+                        return;
+                    }
+                }
                 listaLotes[indiceEdicion] = {
                     id_medicamento: id,
                     nombre,
                     ...datos,
                     numero: numeroOriginal
                 };
+                if (Array.isArray(distribucionesPrevias) && distribucionesPrevias.length > 0) {
+                    listaLotes[indiceEdicion].distribuciones = distribucionesPrevias;
+                }
                 Swal.fire('Éxito', 'Lote editado correctamente', 'success');
             } else {
                 listaLotes.push({
@@ -618,7 +633,21 @@
                 return;
             }
 
-            contenedorLista.innerHTML = listaLotes.map((lote, i) => `
+            contenedorLista.innerHTML = listaLotes.map((lote, i) => {
+                let distHtml = '';
+                if (puedeDistribuir()) {
+                    const escDist = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                    const evDist = evaluarDesignacion(lote);
+                    const filasHtml = evDist.dists.map(d => filaDistribucionCardHtml(i, d.su_id, d.unidades)).join('');
+                    distHtml = `
+                            <div class="lote-detalles fila-3 dist-card" data-lote-index="${i}" style="border-top:1px dashed var(--bg-secondary);">
+                                <span class="text-muted"><ion-icon name="storefront-outline"></ion-icon> <strong>Designación a sucursales (opcional):</strong> el resto va a Central</span>
+                                <div class="dist-filas-card" style="margin-top:8px;">${filasHtml}</div>
+                                <button type="button" class="btn btn-out btn-sm" onclick="ModalManager.agregarFilaDistribucionCard(${i})"><ion-icon name="add-outline"></ion-icon> Agregar sucursal</button>
+                                <div class="fh dist-resumen-card" style="margin-top:6px;${evDist.error ? 'color:#dc3545;' : ''}">${escDist(textoDesignacion(evDist))}</div>
+                            </div>`;
+                }
+                return `
                 <div class="lote-card card mb-3 shadow-sm">
                     <div class="lote-card-header card-header d-flex justify-content-between align-items-center bg-light">
                         <div class="lote-card-info">
@@ -637,7 +666,7 @@
                                 <span class="text-success"><ion-icon name="cash-outline"></ion-icon> <strong>Compra:</strong> Bs. ${(lote.costo_lista || 0).toFixed(2)}</span>
                                 <span class="espacio text-info"><ion-icon name="pricetag-outline"></ion-icon> <strong>Venta:</strong> Bs. ${lote.precioVenta.toFixed(2)}</span>
                                 <span class="espacio text-warning"><ion-icon name="card-outline"></ion-icon> <strong>Subtotal:</strong> Bs. ${((lote.costo_lista || 0) * (lote.cantidad || 1)).toFixed(2)}</span>
-                            </div>
+                            </div>${distHtml}
                         </div>
 
                         <div>
@@ -651,7 +680,8 @@
                     </div>
                 </div>
 
-        `).join("");
+        `;
+            }).join("");
         }
 
         function formatearFecha(fecha) {
@@ -696,6 +726,132 @@
             });
         }
 
+        // Designación opcional en la tarjeta del lote (el resto va a Central)
+        function nombreSucursalDist(id) {
+            const lista = Array.isArray(window.SUCURSALES_COMPRA) ? window.SUCURSALES_COMPRA : [];
+            const found = lista.find(s => s.su_id == id);
+            return found ? found.su_nombre : ('Sucursal #' + id);
+        }
+
+        function opcionesSucursalDist(pre) {
+            const lista = Array.isArray(window.SUCURSALES_COMPRA) ? window.SUCURSALES_COMPRA : [];
+            return lista.map(s => `<option value="${s.su_id}" ${s.su_id === pre ? 'selected' : ''}>${s.su_nombre}</option>`).join('');
+        }
+
+        function puedeDistribuir() {
+            return window.COMPRA_PUEDE_DISTRIBUIR === true;
+        }
+
+        function evaluarDesignacion(lote) {
+            const dists = Array.isArray(lote.distribuciones)
+                ? lote.distribuciones
+                    .map(d => ({ su_id: parseInt(d.su_id, 10) || 0, unidades: parseInt(d.unidades, 10) || 0 }))
+                    .filter(d => d.su_id > 0 && d.unidades > 0)
+                : [];
+            const total = (parseInt(lote.cantidad, 10) || 0) * (parseInt(lote.cantidad_unidades, 10) || 1);
+            const asignado = dists.reduce((t, d) => t + d.unidades, 0);
+            let error = null;
+            const vistos = new Set();
+            for (const d of dists) {
+                if (vistos.has(d.su_id)) {
+                    error = 'Sucursal repetida en la designación: ' + nombreSucursalDist(d.su_id) + '.';
+                    break;
+                }
+                vistos.add(d.su_id);
+            }
+            if (!error && asignado > total) {
+                error = 'La cantidad designada supera el total del lote (' + total + ' uds.).';
+            }
+            return { dists, total, asignado, restante: total - asignado, error };
+        }
+
+        function textoDesignacion(ev) {
+            if (ev.error) return ev.error;
+            if (ev.dists.length === 0) return 'Sin designación: todo el lote irá a Central';
+            return 'Asignado: ' + ev.asignado + ' uds. Restante a Central: ' + ev.restante + ' uds.';
+        }
+
+        function filaDistribucionCardHtml(i, suPre, udsPre) {
+            return `<div class="dist-fila-card" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                <select class="sel dist-sucursal-card" style="flex:1;" onchange="ModalManager.sincronizarDistribucionCard(${i})">${opcionesSucursalDist(parseInt(suPre, 10) || 0)}</select>
+                <input type="number" class="inp dist-unidades-card" style="width:130px;" min="1" placeholder="Unidades" value="${parseInt(udsPre, 10) || ''}" oninput="ModalManager.sincronizarDistribucionCard(${i})">
+                <button type="button" class="btn btn-dan" onclick="ModalManager.quitarFilaDistribucionCard(this, ${i})"><ion-icon name="trash-outline"></ion-icon></button>
+            </div>`;
+        }
+
+        function tarjetaDesignacion(i) {
+            if (!contenedorLista) return null;
+            return contenedorLista.querySelector('.dist-card[data-lote-index="' + i + '"]');
+        }
+
+        function sincronizarDistribucionCard(i) {
+            const lote = listaLotes[i];
+            if (!lote) return null;
+            const card = tarjetaDesignacion(i);
+            if (!card) return null;
+            const dists = [];
+            card.querySelectorAll('.dist-fila-card').forEach(fila => {
+                const sel = fila.querySelector('.dist-sucursal-card');
+                const inp = fila.querySelector('.dist-unidades-card');
+                const suId = sel ? (parseInt(sel.value, 10) || 0) : 0;
+                const uds = inp ? (parseInt(inp.value, 10) || 0) : 0;
+                if (suId > 0 && uds > 0) dists.push({ su_id: suId, unidades: uds });
+            });
+            if (dists.length > 0) {
+                lote.distribuciones = dists;
+            } else {
+                delete lote.distribuciones;
+            }
+            const ev = evaluarDesignacion(lote);
+            if (ev.error) {
+                lote._distribucionInvalida = true;
+            } else {
+                delete lote._distribucionInvalida;
+            }
+            const resumen = card.querySelector('.dist-resumen-card');
+            if (resumen) {
+                resumen.textContent = textoDesignacion(ev);
+                resumen.style.color = ev.error ? '#dc3545' : '';
+            }
+            return ev.error;
+        }
+
+        function agregarFilaDistribucionCard(i, suPre, udsPre) {
+            const card = tarjetaDesignacion(i);
+            if (!card) return;
+            let suDef = parseInt(suPre, 10) || 0;
+            if (!suDef) {
+                const lista = Array.isArray(window.SUCURSALES_COMPRA) ? window.SUCURSALES_COMPRA : [];
+                const primeraNoCentral = lista.find(s => s.su_id != 1);
+                suDef = primeraNoCentral ? primeraNoCentral.su_id : (lista.length > 0 ? lista[0].su_id : 0);
+            }
+            const cont = card.querySelector('.dist-filas-card');
+            if (!cont) return;
+            cont.insertAdjacentHTML('beforeend', filaDistribucionCardHtml(i, suDef, udsPre));
+            sincronizarDistribucionCard(i);
+        }
+
+        function quitarFilaDistribucionCard(btn, i) {
+            const fila = btn ? btn.closest('.dist-fila-card') : null;
+            if (fila) fila.remove();
+            sincronizarDistribucionCard(i);
+        }
+
+        function sincronizarTodasDistribuciones() {
+            if (!puedeDistribuir()) return null;
+            for (let i = 0; i < listaLotes.length; i++) {
+                sincronizarDistribucionCard(i);
+            }
+            for (let i = 0; i < listaLotes.length; i++) {
+                const ev = evaluarDesignacion(listaLotes[i]);
+                if (ev.error) {
+                    return 'Lote ' + (listaLotes[i].numero || (i + 1)) + ': ' + ev.error;
+                }
+            }
+            listaLotes.forEach(lote => delete lote._distribucionInvalida);
+            return null;
+        }
+
         // 🚀 Inicialización
         inicializarContador();
 
@@ -705,6 +861,10 @@
             cerrarModal,
             agregarLote,
             eliminarLote,
+            agregarFilaDistribucionCard,
+            quitarFilaDistribucionCard,
+            sincronizarDistribucionCard,
+            sincronizarTodasDistribuciones,
             obtenerLotes: () => listaLotes,
             obtenerTotales: () => {
                 const subtotal = listaLotes.reduce((t, l) => t + ((l.costo_lista || 0) * (l.cantidad || 1)), 0);
@@ -874,6 +1034,15 @@
                 if (lotes.length === 0) {
                     e.preventDefault();
                     Swal.fire('Advertencia', 'Debe agregar al menos un lote antes de guardar la compra', 'warning');
+                    return false;
+                }
+
+                const errorDist = (typeof ModalManager.sincronizarTodasDistribuciones === 'function')
+                    ? ModalManager.sincronizarTodasDistribuciones()
+                    : null;
+                if (errorDist) {
+                    e.preventDefault();
+                    Swal.fire('Error', errorDist, 'error');
                     return false;
                 }
 
@@ -1982,7 +2151,7 @@ const descripcion = `${nombre} - ${presentacion}`;
                     <td>bs. ${this.formatMoney(it.precio_venta)} ${stockText}</td>
                     <td>
                         <button type="button"
-                           class="btn caja btn-add"
+                           class="btn btn-out btn-add"
                            data-id="${it.med_id}"
                            data-nombre="${this.escapeHtml(it.nombre)}"
                            data-lote-id="${it.lote_id}"

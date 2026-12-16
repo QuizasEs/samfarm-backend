@@ -42,6 +42,7 @@ class transferirModel extends mainModel
                         lm.lm_cant_blister,
                         lm.lm_cant_unidad,
                         lm.lm_precio_compra,
+                        lm.lm_precio_costo,
                         lm.lm_precio_venta,
                         lm.lm_fecha_vencimiento,
                         lm.pr_id,

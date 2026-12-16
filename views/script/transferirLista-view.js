@@ -200,6 +200,7 @@ const TransferManager = (function() {
                     lote.lm_cant_blister + ', ' +
                     lote.lm_cant_unidad + ', ' +
                     lote.lm_precio_compra + ', ' +
+                    lote.lm_precio_costo + ', ' +
                     lote.lm_precio_venta + ', \'' +
                     lote.lm_fecha_vencimiento + '\')">';
                 html += '<ion-icon name="add-circle-outline"></ion-icon> Seleccionar';
@@ -215,10 +216,11 @@ const TransferManager = (function() {
         container.innerHTML = html;
     }
 
-    function abrirModalAgregar(lmId, medId, nombreMed, numeroLote, stockCajas, stockUnidades, cantBlister, cantUnidad, precioCompra, precioVenta, vencimiento) {
+    function abrirModalAgregar(lmId, medId, nombreMed, numeroLote, stockCajas, stockUnidades, cantBlister, cantUnidad, precioCompra, precioCosto, precioVenta, vencimiento) {
         document.getElementById('modal-lm-id-transfer').value = lmId;
         document.getElementById('modal-med-id-transfer').value = medId;
         document.getElementById('modal-precio-compra-transfer').value = precioCompra;
+        document.getElementById('modal-precio-costo-transfer').value = precioCosto;
         document.getElementById('modal-precio-venta-transfer').value = precioVenta;
 
         document.getElementById('modal-stock-cajas-real-transfer').value = stockCajas;
@@ -234,6 +236,7 @@ const TransferManager = (function() {
         document.getElementById('modal-cantidad-cajas-transfer').value = '';
         document.getElementById('modal-cantidad-cajas-transfer').max = stockCajas;
         document.getElementById('modal-cantidad-unidades-transfer').value = '';
+        document.getElementById('modal-cantidad-unidades-transfer').max = stockUnidades;
         document.getElementById('modal-sucursal-destino-transfer').value = '';
         document.getElementById('modal-subtotal-transfer').textContent = 'Bs. 0.00';
 
@@ -256,47 +259,52 @@ const TransferManager = (function() {
         const stockUnidadesTotal = parseInt(document.getElementById('modal-stock-unidades-real-transfer').value) || 0;
         const cantBlister = parseInt(document.getElementById('modal-cant-blister-transfer').value) || 1;
         const cantUnidad = parseInt(document.getElementById('modal-cant-unidad-transfer').value) || 1;
+        const precioCosto = parseFloat(document.getElementById('modal-precio-costo-transfer').value) || 0;
+
+        const unidadesPorCaja = cantBlister * cantUnidad;
+        let unidades = 0;
+
+        if (stockCajasTotal > 0 && cajas > 0) {
+            if (cajas === stockCajasTotal) {
+                unidades = stockUnidadesTotal;
+            } else {
+                unidades = cajas * unidadesPorCaja;
+            }
+            if (unidades > stockUnidadesTotal) {
+                unidades = stockUnidadesTotal;
+            }
+            isSyncing = true;
+            document.getElementById('modal-cantidad-unidades-transfer').value = unidades;
+            isSyncing = false;
+        }
+        // Si stockCajasTotal === 0, o cajas === 0, no se toca el input de unidades:
+        // el usuario puede escribir unidades sueltas directamente.
+
+        // Subtotal = cajas * precio_por_caja + unidades * precio_por_unidad
         const precioCompra = parseFloat(document.getElementById('modal-precio-compra-transfer').value) || 0;
-
-        if (cajas === 0 || stockCajasTotal === 0) {
-            document.getElementById('modal-cantidad-unidades-transfer').value = 0;
-            document.getElementById('modal-subtotal-transfer').textContent = 'Bs. 0.00';
-            return;
-        }
-
-        let unidades;
-
-        if (cajas === stockCajasTotal) {
-            unidades = stockUnidadesTotal;
-        } else {
-            const unidadesPorCaja = cantBlister * cantUnidad;
-            unidades = cajas * unidadesPorCaja;
-        }
-
-        isSyncing = true;
-        document.getElementById('modal-cantidad-unidades-transfer').value = unidades;
-        isSyncing = false;
-        
-        const subtotal = cajas * precioCompra;
+        const subtotal = cajas * precioCosto + unidades * precioCompra;
         document.getElementById('modal-subtotal-transfer').textContent = 'Bs. ' + subtotal.toFixed(2);
     }
 
     function syncCajasFromUnidades(enteredUnidades) {
+        const stockCajasTotal = parseInt(document.getElementById('modal-stock-cajas-real-transfer').value) || 0;
+        const stockUnidadesTotal = parseInt(document.getElementById('modal-stock-unidades-real-transfer').value) || 0;
         const cantBlister = parseInt(document.getElementById('modal-cant-blister-transfer').value) || 1;
         const cantUnidad = parseInt(document.getElementById('modal-cant-unidad-transfer').value) || 1;
         const unidadesPorCaja = cantBlister * cantUnidad;
 
-        let cajas = 0;
-        let totalUnidades = 0;
+        // Limitar unidades al stock disponible
+        let totalUnidades = enteredUnidades;
+        if (totalUnidades > stockUnidadesTotal) {
+            totalUnidades = stockUnidadesTotal;
+        }
+        if (totalUnidades < 0) {
+            totalUnidades = 0;
+        }
 
-        if (enteredUnidades >= unidadesPorCaja) {
-            cajas = Math.floor(enteredUnidades / unidadesPorCaja);
-            const resto = enteredUnidades % unidadesPorCaja;
-            totalUnidades = (cajas * unidadesPorCaja) + resto;
-        } else {
-            const currentCajas = parseInt(document.getElementById('modal-cantidad-cajas-transfer').value) || 0;
-            totalUnidades = (currentCajas * unidadesPorCaja) + enteredUnidades;
-            cajas = currentCajas;
+        let cajas = Math.floor(totalUnidades / unidadesPorCaja);
+        if (cajas > stockCajasTotal) {
+            cajas = stockCajasTotal;
         }
 
         isSyncing = true;
@@ -304,8 +312,9 @@ const TransferManager = (function() {
         document.getElementById('modal-cantidad-unidades-transfer').value = totalUnidades;
         isSyncing = false;
 
+        const precioCosto = parseFloat(document.getElementById('modal-precio-costo-transfer').value) || 0;
         const precioCompra = parseFloat(document.getElementById('modal-precio-compra-transfer').value) || 0;
-        const subtotal = cajas * precioCompra;
+        const subtotal = cajas * precioCosto + totalUnidades * precioCompra;
         document.getElementById('modal-subtotal-transfer').textContent = 'Bs. ' + subtotal.toFixed(2);
     }
 
@@ -319,6 +328,7 @@ const TransferManager = (function() {
         const suDestino = document.getElementById('modal-sucursal-destino-transfer').value;
         const suDestinoNombre = document.getElementById('modal-sucursal-destino-transfer').selectedOptions[0].text;
         const precioCompra = parseFloat(document.getElementById('modal-precio-compra-transfer').value);
+        const precioCosto = parseFloat(document.getElementById('modal-precio-costo-transfer').value);
         const precioVenta = parseFloat(document.getElementById('modal-precio-venta-transfer').value);
         const stockCajas = parseInt(document.getElementById('modal-cantidad-cajas-transfer').max) || 0;
         const stockUnidades = parseInt(document.getElementById('modal-stock-unidades-real-transfer').value) || 0;
@@ -362,7 +372,7 @@ const TransferManager = (function() {
             return;
         }
 
-        const subtotal = cajas * precioCompra;
+        const subtotal = cajas * precioCosto + unidades * precioCompra;
 
         items.push({
             lm_id: lmId,

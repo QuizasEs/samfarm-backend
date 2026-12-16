@@ -568,6 +568,10 @@ class siatModel extends mainModel
             SET pv_cuis = :cuis, pv_cuis_vigente_hasta = :vigencia
             WHERE pv_id = :pv_id
         ");
+        // El SIN devuelve fechaVigencia en ISO 8601 con offset (RFC 3339),
+        // ej. 2027-08-09T20:39:25.000-04:00. MySQL DATETIME no acepta ese
+        // formato, asi que se normaliza a 'Y-m-d H:i:s' antes de guardar.
+        $vigencia = $vigencia ? date('Y-m-d H:i:s', strtotime($vigencia)) : null;
         return $stmt->execute([
             ':cuis'    => $cuis,
             ':vigencia' => $vigencia,
@@ -682,6 +686,10 @@ class siatModel extends mainModel
             SET pv_cufd = :codigo, pv_cufd_control = :control, pv_cufd_vigente_hasta = :vigencia
             WHERE pv_id = :pv_id
         ");
+        // El SIN devuelve fechaVigencia en ISO 8601 con offset (RFC 3339),
+        // ej. 2026-11-26T10:17:14.065-04:00. MySQL DATETIME no acepta ese
+        // formato, asi que se normaliza a 'Y-m-d H:i:s' antes de guardar.
+        $vigencia = $vigencia ? date('Y-m-d H:i:s', strtotime($vigencia)) : null;
         $stmt->execute([
             ':codigo'   => $codigo,
             ':control'  => $control,

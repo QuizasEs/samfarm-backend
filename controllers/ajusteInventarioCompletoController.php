@@ -368,4 +368,62 @@ class ajusteInventarioCompletoController extends ajusteInventarioCompletoModel
             "codigos_siat" => $codigos_siat
         ]);
     }
+
+    /**
+     * Controlador para crear un nuevo lote clonado desde el último lote base
+     * (activo o terminado) del medicamento en cualquier sucursal.
+     *
+     * El nuevo lote se crea con 1 caja y las unidades por caja del lote base.
+     * Se inserta al final de la lista, listo para que el usuario edite las unidades.
+     */
+    public function crear_lote_ajuste_controlador() {
+        $medicamento_id = mainModel::limpiar_cadena($_POST['medicamento_id'] ?? 0);
+
+        if ($medicamento_id === '' || (int)$medicamento_id <= 0) {
+            return json_encode(["error" => "Medicamento no válido."]);
+        }
+
+        $sucursal_post = isset($_POST['sucursal_id']) ? (int)$_POST['sucursal_id'] : 0;
+        $sucursal_id = $this->sucursal_obligatoria($sucursal_post);
+        if ($sucursal_id <= 0) {
+            return json_encode(["error" => "No tiene una sucursal asignada para ajustar el inventario."]);
+        }
+
+        $lote_base = ajusteInventarioCompletoModel::buscar_lote_base_modelo($medicamento_id);
+        if (!$lote_base) {
+            return json_encode([
+                "error" => "No existe lote base para clonar. Cree primero un lote en otra sucursal o mediante compra."
+            ]);
+        }
+
+        $db = mainModel::conectarTransaccional();
+
+        try {
+            $db->beginTransaction();
+
+            $usuario_id = (int)($_SESSION['id_smp'] ?? 0);
+
+            $nuevo_lote_id = ajusteInventarioCompletoModel::crear_lote_desde_base_modelo(
+                $db, $lote_base, $sucursal_id, $usuario_id
+            );
+
+            if (!$nuevo_lote_id) {
+                throw new Exception("No se pudo crear el nuevo lote.");
+            }
+
+            $db->commit();
+
+            $nuevo_lote = ajusteInventarioCompletoModel::obtener_lote_modelo($nuevo_lote_id)->fetch(PDO::FETCH_ASSOC);
+
+            return json_encode([
+                "success" => "Lote creado exitosamente.",
+                "lote" => $nuevo_lote
+            ]);
+
+        } catch (Exception $e) {
+            $db->rollBack();
+            error_log("AJUSTE INVENTARIO: fallo al crear lote para medicamento {$medicamento_id}: " . $e->getMessage());
+            return json_encode(["error" => "No se pudo crear el lote. " . $e->getMessage()]);
+        }
+    }
 }

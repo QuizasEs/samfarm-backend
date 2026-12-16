@@ -58,7 +58,7 @@ class preciosModel extends mainModel
                 COUNT(DISTINCT lm.lm_id) AS total_lotes,
                 SUM(CASE WHEN lm.lm_estado = 'activo' AND lm.lm_cant_actual_unidades > 0 THEN 1 ELSE 0 END) AS lotes_activos,
                 SUM(CASE WHEN lm.lm_estado = 'activo' AND lm.lm_cant_actual_unidades > 0 THEN lm.lm_cant_actual_unidades ELSE 0 END) AS total_unidades_activas,
-                SUM(CASE WHEN lm.lm_estado = 'activo' AND lm.lm_cant_actual_unidades > 0 THEN lm.lm_cant_actual_unidades * lm.lm_precio_venta ELSE 0 END) AS total_valorado
+                SUM(CASE WHEN lm.lm_estado = 'activo' AND lm.lm_cant_actual_unidades > 0 THEN lm.lm_cant_actual_unidades * lm.lm_precio_compra ELSE 0 END) AS total_valorado
             FROM medicamento m
             LEFT JOIN lote_medicamento lm ON lm.med_id = m.med_id
             LEFT JOIN proveedores p ON p.pr_id = lm.pr_id
@@ -109,7 +109,7 @@ class preciosModel extends mainModel
                 lm.lm_precio_compra,
                 lm.lm_precio_venta,
                 lm.lm_cant_actual_unidades,
-                (lm.lm_cant_actual_unidades * lm.lm_precio_venta) AS subtotal_valorado,
+                (lm.lm_cant_actual_unidades * lm.lm_precio_compra) AS subtotal_valorado,
                 ROUND(((lm.lm_precio_venta - lm.lm_precio_compra) / lm.lm_precio_compra) * 100, 2) AS margen_pct,
                 lm.lm_fecha_vencimiento,
                 lm.lm_estado

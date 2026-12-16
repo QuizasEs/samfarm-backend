@@ -3,7 +3,70 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
     require_once "./controllers/medicamentoController.php";
     $ins_med = new medicamentoController();
     $datos_select = $ins_med->datos_extras_controller();
+
+    require_once "./controllers/inventarioController.php";
+    $ins_inventario = new inventarioController();
+
+    $rol_usuario = (int)$_SESSION['rol_smp'];
+    $sucursales = $ins_inventario->sucursales_permitidas_controlador($rol_usuario, (int)($_SESSION['sucursal_smp'] ?? 0));
+
+    $segmentos = isset($_GET['views']) ? explode('/', (string)$_GET['views']) : array();
+    $sucursal_elegida = isset($segmentos[1]) && $segmentos[1] !== '' ? (int)$segmentos[1] : 0;
+
+    $sucursal_nombre = '';
+    $sucursal_permitida = 0;
+    if ($sucursal_elegida > 0) {
+        foreach ($sucursales as $s) {
+            if ((int)$s['su_id'] === $sucursal_elegida) {
+                $sucursal_permitida = (int)$s['su_id'];
+                $sucursal_nombre = $s['su_nombre'];
+            }
+        }
+    }
 ?>
+
+<?php if ($sucursal_permitida === 0): ?>
+
+    <div class="ph">
+        <div>
+            <div class="ptit"><ion-icon name="build-outline"></ion-icon> Inventario de Medicamentos</div>
+            <div class="psub">Elija la sucursal cuyo inventario desea consultar</div>
+        </div>
+    </div>
+
+    <div class="card mb16">
+        <div class="ch">
+            <div class="ct"><ion-icon name="business-outline"></ion-icon> Sucursal</div>
+        </div>
+        <div class="cb">
+            <?php if (empty($sucursales)): ?>
+                <p class="txctr tmut" style="padding: 20px;">
+                    <ion-icon name="alert-circle-outline" style="font-size: 48px;"></ion-icon><br>
+                    No tiene ninguna sucursal activa asignada para consultar el inventario
+                </p>
+<?php else: ?>
+                <div class="grid3">
+                    <?php foreach ($sucursales as $s) { ?>
+                        <a class="card" style="text-decoration:none;color:inherit;display:block;"
+                           href="<?php echo SERVER_URL; ?>inventarioLista/<?php echo (int)$s['su_id']; ?>/">
+                            <div class="cb" style="display:flex;align-items:center;gap:14px;">
+                                <div class="siw bl" style="width:48px;height:48px;">
+                                    <ion-icon name="business-outline" style="font-size:24px"></ion-icon>
+                                </div>
+                                <div style="flex:1;">
+                                    <div class="th4"><?php echo htmlspecialchars($s['su_nombre']); ?></div>
+                                    <div class="tbs tmut">Consultar inventario de esta sucursal</div>
+                                </div>
+                                <ion-icon name="chevron-forward" style="font-size:22px;color:var(--text-faint)"></ion-icon>
+                            </div>
+                        </a>
+                    <?php } ?>
+                </div>
+<?php endif; ?>
+        </div>
+    </div>
+
+<?php else: ?>
 
     <div class="tabla-dinamica"
         data-ajax-table="true"
@@ -14,13 +77,16 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
         <div class="ph">
             <div>
                 <div class="ptit">Inventario de Medicamentos</div>
-                <div class="psub">Consulte el stock, estados y análisis de margen de sus productos</div>
+                <div class="psub">Sucursal: <strong><?php echo htmlspecialchars($sucursal_nombre); ?></strong> &mdash; Consulte el stock, estados y análisis de margen de sus productos</div>
             </div>
             <div class="tbr">
+                <a class="btn btn-def" href="<?php echo SERVER_URL; ?>inventarioLista/">
+                    <ion-icon name="arrow-back-outline"></ion-icon> Cambiar sucursal
+                </a>
                 <button type="button" class="btn btn-out" id="btnExportarExcel" data-tip="Exportar a Excel">
                     <ion-icon name="download-outline"></ion-icon> Excel
                 </button>
-                <button type="button" class="btn btn-out" id="btnExportarPDFInventario" data-tip="Exportar a PDF">
+                <button type="button" class="btn btn-out" id="btnExportarPDFInventario" data-tip="Exportar a PDF" style="display:none;">
                     <ion-icon name="document-text-outline"></ion-icon> PDF
                 </button>
                 <?php if ($_SESSION['rol_smp'] == 1) { ?>
@@ -52,17 +118,25 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                             </select>
                         </div>
 
-                        <?php if ($_SESSION['rol_smp'] == 1) { ?>
-                            <div class="fg">
-                                <label class="fl">Sucursal</label>
-                                <select class="sel select-filtro" name="select3">
-                                    <option value="">Todas</option>
-                                    <?php foreach ($datos_select['sucursales'] as $sucursal) { ?>
-                                        <option value="<?php echo $sucursal['su_id'] ?>"><?php echo $sucursal['su_nombre'] ?></option>
-                                    <?php } ?>
-                                </select>
-                            </div>
-                        <?php } ?>
+                        <div class="fg">
+                            <label class="fl">Proveedor</label>
+                            <select class="sel select-filtro" name="select1">
+                                <option value="">Todos</option>
+                                <?php foreach ($datos_select['proveedores'] as $proveedor) { ?>
+                                    <option value="<?php echo $proveedor['pr_id'] ?>"><?php echo htmlspecialchars($proveedor['pr_razon_social'] ?? $proveedor['pr_nombre_comercial'] ?? 'Proveedor'); ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
+
+                        <div class="fg" style="display:none;">
+                            <label class="fl">Sucursal</label>
+                            <select class="sel select-filtro" name="select3">
+                                <option value="">Todas</option>
+                                <?php foreach ($datos_select['sucursales'] as $sucursal) { ?>
+                                    <option value="<?php echo $sucursal['su_id'] ?>" <?php echo ($sucursal['su_id'] == $sucursal_permitida) ? 'selected' : ''; ?>><?php echo $sucursal['su_nombre'] ?></option>
+                                <?php } ?>
+                            </select>
+                        </div>
 
                         <!-- <div class="fg">
                             <label class="fl">Forma Farmacéutica</label>
@@ -527,21 +601,33 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
             }
 
             const busqueda = form.querySelector('input[name="busqueda"]');
+            const select1 = form.querySelector('select[name="select1"]');
             const select2 = form.querySelector('select[name="select2"]');
             const select3 = form.querySelector('select[name="select3"]');
             const select4 = form.querySelector('select[name="select4"]');
 
+            const urlParams = new URLSearchParams(window.location.search);
+            const suIdFromURL = urlParams.get('su_id');
+
             let url = '<?php echo SERVER_URL; ?>ajax/inventarioAjax.php?inventarioAjax=exportar_excel';
+
+            if (suIdFromURL) {
+                url += '&select3=' + encodeURIComponent(suIdFromURL);
+            }
 
             if (busqueda && busqueda.value.trim()) {
                 url += '&busqueda=' + encodeURIComponent(busqueda.value.trim());
+            }
+
+            if (select1 && select1.value) {
+                url += '&select1=' + encodeURIComponent(select1.value);
             }
 
             if (select2 && select2.value) {
                 url += '&select2=' + encodeURIComponent(select2.value);
             }
 
-            if (select3 && select3.value) {
+            if (select3 && select3.value && !suIdFromURL) {
                 url += '&select3=' + encodeURIComponent(select3.value);
             }
 
@@ -568,21 +654,33 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
             }
 
             const busqueda = form.querySelector('input[name="busqueda"]');
+            const select1 = form.querySelector('select[name="select1"]');
             const select2 = form.querySelector('select[name="select2"]');
             const select3 = form.querySelector('select[name="select3"]');
             const select4 = form.querySelector('select[name="select4"]');
 
+            const urlParams = new URLSearchParams(window.location.search);
+            const suIdFromURL = urlParams.get('su_id');
+
             let url = '<?php echo SERVER_URL; ?>ajax/inventarioAjax.php?inventarioAjax=exportar_pdf';
+
+            if (suIdFromURL) {
+                url += '&select3=' + encodeURIComponent(suIdFromURL);
+            }
 
             if (busqueda && busqueda.value.trim()) {
                 url += '&busqueda=' + encodeURIComponent(busqueda.value.trim());
+            }
+
+            if (select1 && select1.value) {
+                url += '&select1=' + encodeURIComponent(select1.value);
             }
 
             if (select2 && select2.value) {
                 url += '&select2=' + encodeURIComponent(select2.value);
             }
 
-            if (select3 && select3.value) {
+            if (select3 && select3.value && !suIdFromURL) {
                 url += '&select3=' + encodeURIComponent(select3.value);
             }
 
@@ -603,10 +701,15 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
 
         function exportarReabastecimiento() {
             const form = document.querySelector('.filtro-dinamico');
+            const urlParams = new URLSearchParams(window.location.search);
+            const suIdFromURL = urlParams.get('su_id');
+
             let url = '<?php echo SERVER_URL; ?>ajax/inventarioAjax.php?inventarioAjax=exportar_reabastecimiento';
 
             // Respetar el filtro de sucursal si está seleccionado (solo admin lo tiene)
-            if (form) {
+            if (suIdFromURL) {
+                url += '&select3=' + encodeURIComponent(suIdFromURL);
+            } else if (form) {
                 const select3 = form.querySelector('select[name="select3"]');
                 if (select3 && select3.value) {
                     url += '&select3=' + encodeURIComponent(select3.value);
@@ -794,13 +897,15 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
         function procesarParametrosURL() {
             const urlParams = new URLSearchParams(window.location.search);
 
-            // Si hay parámetro 'sucursal', seleccionar esa sucursal en el filtro
-            const sucursalParam = urlParams.get('sucursal');
-            if (sucursalParam) {
+            // Leer su_id del segmento de path (/inventarioLista/{su_id}/)
+            const pathSegments = window.location.pathname.split('/');
+            const suIdFromPath = pathSegments[pathSegments.indexOf('inventarioLista') + 1];
+            const suId = suIdFromPath || urlParams.get('su_id');
+
+            if (suId) {
                 const selectSucursal = document.querySelector('select[name="select3"]');
                 if (selectSucursal) {
-                    selectSucursal.value = sucursalParam;
-                    // Disparar evento change para que se actualice la tabla
+                    selectSucursal.value = suId;
                     selectSucursal.dispatchEvent(new Event('change'));
                 }
             }
@@ -814,6 +919,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
     </script>
 
 
+
+<?php endif; ?>
 
 <?php } else { ?>
     <div style="text-align: center; padding: 60px;">

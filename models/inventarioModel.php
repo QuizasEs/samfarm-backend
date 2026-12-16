@@ -24,6 +24,7 @@ class inventarioModel extends mainModel
                     m.med_nombre_quimico,
                     m.med_principio_activo,
                     m.med_presentacion,
+                    COALESCE(p.pr_razon_social, p.pr_nombre_comercial, 'Sin proveedor') AS proveedor,
                     COALESCE(ff.ff_nombre, '') AS forma_farmaceutica,
                     GROUP_CONCAT(DISTINCT s.su_nombre ORDER BY s.su_nombre SEPARATOR ', ') AS sucursal_nombre,
                     CASE
@@ -39,6 +40,7 @@ class inventarioModel extends mainModel
                 INNER JOIN medicamento m ON m.med_id = i.med_id
                 INNER JOIN sucursales s ON s.su_id = i.su_id
                 LEFT JOIN forma_farmaceutica ff ON ff.ff_id = m.ff_id
+                LEFT JOIN proveedores p ON p.pr_id = m.pr_id
                 WHERE 1=1
             ";
         } else {
@@ -56,6 +58,7 @@ class inventarioModel extends mainModel
                     m.med_nombre_quimico,
                     m.med_principio_activo,
                     m.med_presentacion,
+                    COALESCE(p.pr_razon_social, p.pr_nombre_comercial, 'Sin proveedor') AS proveedor,
                     COALESCE(ff.ff_nombre, '') AS forma_farmaceutica,
                     s.su_nombre AS sucursal_nombre,
                     CASE
@@ -71,6 +74,7 @@ class inventarioModel extends mainModel
                 INNER JOIN medicamento m ON m.med_id = i.med_id
                 INNER JOIN sucursales s ON s.su_id = i.su_id
                 LEFT JOIN forma_farmaceutica ff ON ff.ff_id = m.ff_id
+                LEFT JOIN proveedores p ON p.pr_id = m.pr_id
                 WHERE 1=1
             ";
         }
@@ -97,6 +101,12 @@ class inventarioModel extends mainModel
         if (!empty($filtros['forma'])) {
             $sql .= " AND m.ff_id = :forma";
             $params[':forma'] = (int)$filtros['forma'];
+        }
+
+        // Filtro por proveedor
+        if (!empty($filtros['proveedor'])) {
+            $sql .= " AND m.pr_id = :proveedor";
+            $params[':proveedor'] = (int)$filtros['proveedor'];
         }
 
         // Filtro por estado (No agregada)
@@ -181,6 +191,12 @@ class inventarioModel extends mainModel
         if (!empty($filtros['forma'])) {
             $sql .= " AND m.ff_id = :forma";
             $params[':forma'] = (int)$filtros['forma'];
+        }
+
+        // Filtro por proveedor
+        if (!empty($filtros['proveedor'])) {
+            $sql .= " AND m.pr_id = :proveedor";
+            $params[':proveedor'] = (int)$filtros['proveedor'];
         }
 
         // Filtro por estado de stock
@@ -635,12 +651,16 @@ class inventarioModel extends mainModel
             // Vista agregada por medicamento (para Admin sin filtro de sucursal)
             $sql = "
                 SELECT
-                    'Todas las Sucursales' AS 'Sucursal',
+                    COALESCE(p.pr_razon_social, p.pr_nombre_comercial, 'Sin proveedor') AS 'Proveedor',
                     m.med_nombre_quimico AS 'Medicamento',
                     m.med_principio_activo AS 'Principio Activo',
                     COALESCE(ff.ff_nombre, '') AS 'Forma',
                     SUM(i.inv_total_unidades) AS 'Unidades Totales',
-                    SUM(i.inv_total_cajas) AS 'Cajas Totales',
+                    (SELECT COALESCE(MAX(lm.lm_cant_unidad), 1)
+                     FROM lote_medicamento lm
+                     WHERE lm.med_id = m.med_id
+                       AND lm.lm_estado = 'activo'
+                       AND lm.lm_cant_unidad > 0) AS 'Unidades / Caja',
                     SUM(i.inv_total_valorado) AS 'Valorado Total (Bs)',
                     CASE
                         WHEN SUM(i.inv_total_unidades) = 0 THEN 'AGOTADO'
@@ -655,6 +675,7 @@ class inventarioModel extends mainModel
                 FROM inventarios i
                 INNER JOIN medicamento m ON m.med_id = i.med_id
                 LEFT JOIN forma_farmaceutica ff ON ff.ff_id = m.ff_id
+                LEFT JOIN proveedores p ON p.pr_id = m.pr_id
                 WHERE 1=1
             ";
 
@@ -672,6 +693,12 @@ class inventarioModel extends mainModel
             if (!empty($filtros['forma'])) {
                 $sql .= " AND m.ff_id = :forma";
                 $params[':forma'] = (int)$filtros['forma'];
+            }
+
+            // Filtro por proveedor
+            if (!empty($filtros['proveedor'])) {
+                $sql .= " AND m.pr_id = :proveedor";
+                $params[':proveedor'] = (int)$filtros['proveedor'];
             }
 
             $sql .= " GROUP BY m.med_id, m.med_nombre_quimico, m.med_principio_activo, ff.ff_nombre";
@@ -706,12 +733,17 @@ class inventarioModel extends mainModel
             // Vista por sucursal (cuando hay su_id - Gerente o Admin filtrando)
             $sql = "
                 SELECT
-                    s.su_nombre AS 'Sucursal',
+                    COALESCE(p.pr_razon_social, p.pr_nombre_comercial, 'Sin proveedor') AS 'Proveedor',
                     m.med_nombre_quimico AS 'Medicamento',
                     m.med_principio_activo AS 'Principio Activo',
                     COALESCE(ff.ff_nombre, '') AS 'Forma',
                     i.inv_total_unidades AS 'Unidades Totales',
-                    i.inv_total_cajas AS 'Cajas Totales',
+                    (SELECT COALESCE(MAX(lm.lm_cant_unidad), 1)
+                     FROM lote_medicamento lm
+                     WHERE lm.med_id = i.med_id
+                       AND lm.su_id = i.su_id
+                       AND lm.lm_estado = 'activo'
+                       AND lm.lm_cant_unidad > 0) AS 'Unidades / Caja',
                     i.inv_total_valorado AS 'Valorado Total (Bs)',
                     CASE
                         WHEN i.inv_total_unidades = 0 THEN 'AGOTADO'
@@ -727,6 +759,7 @@ class inventarioModel extends mainModel
                 INNER JOIN medicamento m ON m.med_id = i.med_id
                 INNER JOIN sucursales s ON s.su_id = i.su_id
                 LEFT JOIN forma_farmaceutica ff ON ff.ff_id = m.ff_id
+                LEFT JOIN proveedores p ON p.pr_id = m.pr_id
                 WHERE 1=1
             ";
 
@@ -748,6 +781,12 @@ class inventarioModel extends mainModel
             if (!empty($filtros['forma'])) {
                 $sql .= " AND m.ff_id = :forma";
                 $params[':forma'] = (int)$filtros['forma'];
+            }
+
+            // Filtro por proveedor
+            if (!empty($filtros['proveedor'])) {
+                $sql .= " AND m.pr_id = :proveedor";
+                $params[':proveedor'] = (int)$filtros['proveedor'];
             }
 
             // Filtro por estado (misma lógica del listado)
@@ -830,6 +869,12 @@ class inventarioModel extends mainModel
                 m.med_principio_activo,
                 COALESCE(p.pr_razon_social, 'Sin proveedor') AS proveedor,
                 s.su_nombre,
+                (SELECT COALESCE(MAX(lm.lm_cant_unidad), 1)
+                 FROM lote_medicamento lm
+                 WHERE lm.med_id = i.med_id
+                   AND lm.su_id = i.su_id
+                   AND lm.lm_estado = 'activo'
+                   AND lm.lm_cant_unidad > 0) AS unidades_por_caja,
                 i.inv_total_cajas,
                 i.inv_total_unidades,
                 i.inv_minimo,
@@ -1006,7 +1051,7 @@ class inventarioModel extends mainModel
             $sql = "
                 UPDATE inventarios i
                 SET i.inv_total_valorado = COALESCE((
-                    SELECT SUM(lm.lm_cant_actual_unidades * lm.lm_precio_venta)
+                    SELECT SUM(lm.lm_cant_actual_unidades * lm.lm_precio_compra)
                     FROM lote_medicamento lm
                     WHERE lm.med_id = i.med_id 
                     AND lm.su_id = i.su_id 

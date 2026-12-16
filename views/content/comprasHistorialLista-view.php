@@ -21,10 +21,10 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 <div class="psub">Consulta el historial completo de compras realizadas</div>
             </div>
             <div class="tbr">
-                <button type="button" class="btn btn-out" id="btnExportarExcelComprasHistorial">
+                <button type="button" style="display:none;" class="btn btn-out" id="btnExportarExcelComprasHistorial">
                     <ion-icon name="download-outline"></ion-icon> Exportar Excel
                 </button>
-                <button type="button" class="btn btn-out" id="btnExportarPDFComprasHistorial">
+                <button type="button" style="display:none;" class="btn btn-out" id="btnExportarPDFComprasHistorial">
                     <ion-icon name="document-text-outline"></ion-icon> Exportar PDF
                 </button>
             </div>
@@ -176,16 +176,15 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                                 <thead>
                                     <tr>
                                         <th width="35%">Medicamento</th>
-                                        <th width="8%">Cant</th>
+                                        <th width="8%">Cant. Unid.</th>
                                         <th width="12%">Precio</th>
-                                        <th width="10%">Desc</th>
                                         <th width="12%">Subtotal</th>
                                         <th width="12%">Vencimiento</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tablaDetalleMedicamentos">
                                     <tr>
-                                        <td colspan="6" class="txctr">
+                                        <td colspan="5" class="txctr">
                                             <ion-icon name="hourglass-outline"></ion-icon> Cargando...
                                         </td>
                                     </tr>

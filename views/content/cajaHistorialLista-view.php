@@ -25,7 +25,7 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                         <button type="button" class="btn btn-out" id="btnExportarExcelCajaHistorial">
                             <ion-icon name="download-outline"></ion-icon> Exportar Excel
                         </button>
-                        <button type="button" class="btn btn-out" id="btnExportarPDFCajaHistorial">
+                        <button type="button" style="display:none;" class="btn btn-out" id="btnExportarPDFCajaHistorial">
                             <ion-icon name="document-text-outline"></ion-icon> Exportar PDF
                         </button>
                     </div>

@@ -81,7 +81,7 @@ const ComprasHistorialModals = (function() {
             utils.abrir('modalDetalleCompra');
 
             document.getElementById('tablaDetalleMedicamentos').innerHTML =
-                '<tr><td colspan="9" style="text-align:center;"><ion-icon name="hourglass-outline"></ion-icon> Cargando...</td></tr>';
+                '<tr><td colspan="5" style="text-align:center;"><ion-icon name="hourglass-outline"></ion-icon> Cargando...</td></tr>';
 
             try {
                 const data = await utils.ajax({
@@ -108,25 +108,28 @@ const ComprasHistorialModals = (function() {
 
                 const tbody = document.getElementById('tablaDetalleMedicamentos');
                 if (data.medicamentos && data.medicamentos.length > 0) {
-                    tbody.innerHTML = data.medicamentos.map((med, idx) => `
+                    tbody.innerHTML = data.medicamentos.map((med, idx) => {
+                        const destinoHtml = (med.sucursal_destino && med.sucursal_destino !== 'N/A' && med.sucursal_destino !== data.sucursal)
+                            ? ` | <ion-icon name="storefront-outline"></ion-icon> Destino: ${med.sucursal_destino}`
+                            : '';
+                        return `
                 <tr>
                     <td>
                         <div class="td-main"><strong>${med.nombre}</strong></div>
                         <div class="td-sub">${med.principio_activo}</div>
                         <div class="td-meta">
-                            <ion-icon name="pricetag-outline"></ion-icon> Lote: ${med.numero_lote}
-                            |  ${med.estado_lote}
+                            <ion-icon name="pricetag-outline"></ion-icon> Lote: ${med.numero_lote}${destinoHtml}
                         </div>
                     </td>
                     <td style="text-align:center;">${utils.formatearNumero(med.cantidad)}</td>
                     <td style="text-align:right;">${utils.formatearMoneda(med.precio_unitario)}</td>
-                    <td style="text-align:right;">${utils.formatearMoneda(med.descuento)}</td>
                     <td style="text-align:right;font-weight:bold;">${utils.formatearMoneda(med.subtotal)}</td>
                     <td>${med.fecha_vencimiento ? utils.formatearFecha(med.fecha_vencimiento) : 'N/A'}</td>
                 </tr>
-            `).join('');
+            `;
+                    }).join('');
                 } else {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;"><ion-icon name="information-circle-outline"></ion-icon> Sin medicamentos</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;"><ion-icon name="information-circle-outline"></ion-icon> Sin medicamentos</td></tr>';
                 }
 
             } catch (error) {

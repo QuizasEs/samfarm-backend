@@ -19,10 +19,10 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 <div class="psub">Seguimiento y gestión de stock por lotes y fechas de vencimiento</div>
             </div>
             <div class="tbr">
-                <button type="button" class="btn btn-out" id="btnExportarExcelLote" data-tip="Exportar a Excel">
+                <button type="button" style="display:none;" class="btn btn-out" id="btnExportarExcelLote" data-tip="Exportar a Excel">
                     <ion-icon name="download-outline"></ion-icon> Excel
                 </button>
-                <button type="button" class="btn btn-out" id="btnExportarPDFLote" data-tip="Exportar a PDF">
+                <button type="button" style="display:none;" class="btn btn-out" id="btnExportarPDFLote" data-tip="Exportar a PDF">
                     <ion-icon name="document-text-outline"></ion-icon> PDF
                 </button>
             </div>

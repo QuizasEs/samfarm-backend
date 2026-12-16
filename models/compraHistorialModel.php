@@ -164,10 +164,13 @@ class compraHistorialModel extends mainModel
                 m.med_principio_activo,
                 lm.lm_numero_lote,
                 lm.lm_estado,
-                lm.lm_fecha_vencimiento
+                lm.lm_fecha_vencimiento,
+                lm.su_id AS sucursal_destino_id,
+                COALESCE(sd.su_nombre, 'N/A') AS sucursal_destino
             FROM detalle_compra dc
             INNER JOIN medicamento m ON dc.med_id = m.med_id
             LEFT JOIN lote_medicamento lm ON dc.lm_id = lm.lm_id
+            LEFT JOIN sucursales sd ON sd.su_id = lm.su_id
             WHERE dc.co_id = :co_id
             ORDER BY dc.dc_id";
 

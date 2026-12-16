@@ -83,7 +83,7 @@ class transferirHistorialController extends transferirModel
                                 <td>' . $fecha . '</td>
                                 <td style="text-align:right;"><strong>Bs. ' . $monto . '</strong></td>
                                 <td>
-                                    <a href="javascript:void(0)" class="btn btn-sec btn-sm" title="Descargar PDF" onclick="event.stopPropagation(); window.open(\'' . $url_pdf . '\', \'_blank\')">
+                                    <a href="javascript:void(0)" class="btn btn-out btn-sm" title="Descargar PDF" onclick="event.stopPropagation(); window.open(\'' . $url_pdf . '\', \'_blank\')">
                                         <ion-icon name="download-outline"></ion-icon> PDF
                                     </a>
                                 </td>

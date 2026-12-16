@@ -150,7 +150,7 @@ class transferirController extends transferirModel
                 $cantidad_unidades = (int)$item['cantidad_unidades'];
                 $su_destino = (int)$item['su_destino'];
 
-                if ($lm_id <= 0 || $cantidad_cajas <= 0 || $cantidad_unidades <= 0) {
+                if ($lm_id <= 0 || ($cantidad_cajas <= 0 && $cantidad_unidades <= 0)) {
                     throw new Exception("Cantidades inválidas en el detalle de la transferencia");
                 }
 
@@ -180,7 +180,10 @@ class transferirController extends transferirModel
                     throw new Exception("Stock de unidades insuficiente en lote " . ($lote['lm_numero_lote'] ?? 'desconocido'));
                 }
 
-                $subtotal = $cantidad_cajas * $lote['lm_precio_compra'];
+                // lm_precio_costo = precio por caja, lm_precio_compra = precio por unidad
+                $precio_por_caja = $lote['lm_precio_costo'] > 0 ? (float)$lote['lm_precio_costo'] : ((float)$lote['lm_precio_compra'] * $unidades_por_caja);
+                $precio_por_unidad = (float)$lote['lm_precio_compra'];
+                $subtotal = $cantidad_cajas * $precio_por_caja + $cantidad_unidades * $precio_por_unidad;
 
                 $datos_detalle = [
                     'tr_id' => $tr_id,

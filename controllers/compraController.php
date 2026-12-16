@@ -143,7 +143,7 @@ class compraController extends compraModel
     {
         $numero_compra = mainModel::limpiar_cadena($_POST['Numero_compra_reg'] ?? '');
         $usuario_id = mainModel::limpiar_cadena($_SESSION['id_smp']);
-        $sucursal_id = mainModel::limpiar_cadena($_POST['sucursal_reg'] ?? $_SESSION['sucursal_smp']);
+        $sucursal_id = 1;
 
         $lotes_json = trim($_POST['lotes_json'] ?? '[]');
         $totales_json = trim($_POST['totales_json'] ?? '{}');
@@ -179,6 +179,60 @@ class compraController extends compraModel
                 'Tipo' => 'error'
             ]);
             exit();
+        }
+
+        // Distribución opcional por lote: solo admin; el modelo revalida cuadre y sucursales activas
+        $rol_usuario = (int)($_SESSION['rol_smp'] ?? 0);
+        foreach ($lotes as $lote_item) {
+            if (empty($lote_item['distribuciones'])) {
+                continue;
+            }
+            if ($rol_usuario != 1) {
+                echo json_encode([
+                    'Alerta' => 'simple',
+                    'Titulo' => 'Acceso denegado',
+                    'texto' => 'Solo el administrador puede distribuir lotes a otras sucursales.',
+                    'Tipo' => 'error'
+                ]);
+                exit();
+            }
+            if (!is_array($lote_item['distribuciones'])) {
+                echo json_encode([
+                    'Alerta' => 'simple',
+                    'Titulo' => 'Distribución inválida',
+                    'texto' => 'La distribución de un lote no es válida.',
+                    'Tipo' => 'error'
+                ]);
+                exit();
+            }
+            $vistos = [];
+            $suma_dist = 0;
+            foreach ($lote_item['distribuciones'] as $dist_item) {
+                $d_su = isset($dist_item['su_id']) ? (int)$dist_item['su_id'] : 0;
+                $d_uds = isset($dist_item['unidades']) ? (int)$dist_item['unidades'] : 0;
+                if ($d_su <= 0 || $d_uds <= 0 || isset($vistos[$d_su])) {
+                    echo json_encode([
+                        'Alerta' => 'simple',
+                        'Titulo' => 'Distribución inválida',
+                        'texto' => 'Una distribución tiene datos inválidos o sucursal repetida.',
+                        'Tipo' => 'error'
+                    ]);
+                    exit();
+                }
+                $vistos[$d_su] = true;
+                $suma_dist += $d_uds;
+            }
+            $cajas_lote = isset($lote_item['cantidad']) ? (int)$lote_item['cantidad'] : 0;
+            $uxc_lote = isset($lote_item['cantidad_unidades']) && (int)$lote_item['cantidad_unidades'] > 0 ? (int)$lote_item['cantidad_unidades'] : 1;
+            if ($suma_dist > ($cajas_lote * $uxc_lote)) {
+                echo json_encode([
+                    'Alerta' => 'simple',
+                    'Titulo' => 'Distribución inválida',
+                    'texto' => 'La cantidad distribuida supera el total del lote.',
+                    'Tipo' => 'error'
+                ]);
+                exit();
+            }
         }
 
         $resultado = self::registrar_compra_completa_model([

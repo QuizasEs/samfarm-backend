@@ -12,6 +12,33 @@ if ($peticionAjax) {
 class inventarioController extends inventarioModel
 {
 
+    /**
+     * Devuelve las sucursales permitidas para el usuario según su rol.
+     * Admin: todas las activas. Gerente: solo la suya.
+     */
+    public function sucursales_permitidas_controlador($rol, $su_propia)
+    {
+        if ((int)$rol !== 1) {
+            $su_propia = (int)$su_propia;
+            $sql = mainModel::conectar()->prepare("
+                SELECT su_id, su_nombre FROM sucursales
+                WHERE su_id = :su_id AND su_estado = 1
+                LIMIT 1
+            ");
+            $sql->bindParam(":su_id", $su_propia, PDO::PARAM_INT);
+            $sql->execute();
+            $propia = $sql->fetch(PDO::FETCH_ASSOC);
+            return $propia ? [$propia] : [];
+        }
+
+        $sql = mainModel::conectar()->query("
+            SELECT su_id, su_nombre FROM sucursales
+            WHERE su_estado = 1
+            ORDER BY su_nombre ASC
+        ");
+        return $sql->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function paginado_inventario_controller($pagina, $registros, $url, $busqueda = "", $f1 = "", $f2 = "", $f3 = "", $f4 = "")
     {
         /* ===== VALIDAR PERMISOS ===== */
@@ -68,6 +95,10 @@ class inventarioController extends inventarioModel
 
         if ($f4 !== '' && is_numeric($f4)) {
             $filtros['forma'] = (int)$f4;
+        }
+
+        if ($f1 !== '' && is_numeric($f1)) {
+            $filtros['proveedor'] = (int)$f1;
         }
 
         /* ===== RECALCULAR VALORADO ANTES DE MOSTRAR ===== */
@@ -149,7 +180,7 @@ class inventarioController extends inventarioModel
                         <tr class="tr-click" onclick="InventarioModals.verDetalle(' . $row['inv_id'] . ', ' . $row['med_id'] . ', ' . ($row['su_id'] ?: 'null') . ', \'' . addslashes($row['med_nombre_quimico']) . '\')">
                             <td>
                                 <div class="td-main"><strong>' . htmlspecialchars($row['med_nombre_quimico']) . '</strong></div>
-                                <div class="td-sub">' . htmlspecialchars($row['med_principio_activo']) .
+                                <div class="td-sub">' . htmlspecialchars($row['proveedor']) .
                     ($es_vista_agregada && $row['sucursal_nombre'] ? ' · ' . htmlspecialchars($row['sucursal_nombre']) : '') . '</div>
                             </td>
                             <td>
@@ -731,7 +762,7 @@ class inventarioController extends inventarioModel
             $headers = [
                 'PROVEEDOR',
                 'MEDICAMENTO',
-                'SUCURSAL',
+                'UNIDADES / CAJA',
                 'STOCK (UDS)',
                 'MÍNIMO',
                 'MÁXIMO',
@@ -779,7 +810,7 @@ class inventarioController extends inventarioModel
                 $filas[] = [
                     'PROVEEDOR' => $row['proveedor'],
                     'MEDICAMENTO' => $row['med_nombre_quimico'],
-                    'SUCURSAL' => $row['su_nombre'],
+                    'UNIDADES / CAJA' => (int)($row['unidades_por_caja'] ?? 0),
                     'STOCK (UDS)' => (int) $row['inv_total_unidades'],
                     'MÍNIMO' => (int) $row['inv_minimo'],
                     'MÁXIMO' => $maximo_excel,
@@ -845,7 +876,7 @@ class inventarioController extends inventarioModel
         return [
             'PROVEEDOR' => $prefijo . $etiqueta,
             'MEDICAMENTO' => $productos . ' productos',
-            'SUCURSAL' => '',
+            'UNIDADES / CAJA' => '',
             'STOCK (UDS)' => '',
             'MÍNIMO' => '',
             'MÁXIMO' => '',

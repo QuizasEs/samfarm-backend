@@ -278,7 +278,7 @@ class loteController extends loteModel
                             <div class="td-sub">Min. C: ' . ($rows['lm_precio_min_c'] ? 'Bs. ' . number_format($rows['lm_precio_min_c'], 2) : 'N/A') . '</div>
                         </td>
                         <td>
-                            <button type="button" class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deshabilitarLote(\'' . mainModel::encryption($rows['lm_id']) . '\')">
+                            <button type="button" class="btn btn-war btn-sm" onclick="event.stopPropagation(); deshabilitarLote(\'' . mainModel::encryption($rows['lm_id']) . '\')">
                                 <ion-icon name="trash-outline"></ion-icon> Eliminar
                             </button>
                         </td>

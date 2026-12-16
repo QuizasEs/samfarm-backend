@@ -176,7 +176,7 @@ foreach ($configs as $config) {
                 ");
                 $stmt->execute([
                     ':cuis' => $nuevoCuis,
-                    ':vigencia' => $vigencia,
+                    ':vigencia' => $vigencia ? date('Y-m-d H:i:s', strtotime($vigencia)) : null,
                     ':su_id' => $config->su_id
                 ]);
                 echo "   ✅ Guardado en siat_configificacion (sc_cuis, sc_cuis_vigente_hasta)\n";
@@ -252,7 +252,7 @@ foreach ($configs as $config) {
                 $stmt->execute([
                     ':cufd' => $nuevoCufd,
                     ':control' => $control,
-                    ':vigencia' => $vigencia,
+                    ':vigencia' => $vigencia ? date('Y-m-d H:i:s', strtotime($vigencia)) : null,
                     ':su_id' => $config->su_id
                 ]);
                 echo "   ✅ Guardado en siat_configuracion (sc_cufd, sc_cufd_control, sc_cufd_vigente_hasta)\n";

@@ -1,6 +1,6 @@
 <?php
 /* preguntamos si se realiza una peticion ajax o no */
-if ($peticionAjax) {
+if (isset($peticionAjax) && $peticionAjax) {
     require_once "../config/SERVER.php";
     require_once "../config/siat.php";
 } else {

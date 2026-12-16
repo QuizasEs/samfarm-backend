@@ -64,12 +64,7 @@ class mermaController extends mermaModel
         }
 
         if (empty($me_motivo)) {
-            return [
-                "Alerta" => "simple",
-                "Titulo" => "Error",
-                "Texto" => "El motivo de la merma es obligatorio",
-                "Tipo" => "error"
-            ];
+            $me_motivo = 'Caducado';
         }
 
         $loteModel = new loteModel();

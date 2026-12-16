@@ -88,42 +88,206 @@ class compraModel extends mainModel
 
                 $lm_cant_actual_unidades = $cantidad_cajas * $cantidad_unidades;
                 $lm_estado = $activar_lote ? 'activo' : 'en_espera';
-                $subtotal_lote = ($lote['costo_lista'] ?? 0) * $cantidad_cajas;
+                $subtotal_lote = (float)($lote['costo_lista'] ?? 0) * $cantidad_cajas;
+                $precio_caja_f = (float)$precio_compra_caja;
 
-                $lote_id = self::agregar_lote_model($db, [
-                    "pr_id" => $pr_id_lote,
-                    "pr_id_compra" => $pr_id_lote,
-                    "med_id" => $medicamento_id,
-                    "su_id" => $sucursal_id,
-                    "lm_numero_lote" => $numero_lote,
-                    "lm_cant_caja" => $cantidad_cajas,
-                    "lm_cant_blister" => 1,
-                    "lm_cant_unidad" => $cantidad_unidades,
-                    "lm_total_unidades" => $lm_cant_actual_unidades,
-                    "lm_cant_actual_cajas" => $cantidad_cajas,
-                    "lm_cant_actual_unidades" => $lm_cant_actual_unidades,
-                    "lm_precio_compra" => $precio_compra,
-                    "lm_precio_costo" => $precio_compra_caja,
-                    "lm_precio_venta" => $precio_venta,
-                    "lm_fecha_vencimiento" => $fecha_vencimiento,
-                    "lm_estado" => $lm_estado,
-                    "lm_costo_lista" => $precio_compra_caja,
-                    "lm_margen_u" => $lote['margen_unitario'] ?? null,
-                    "lm_margen_c" => $lote['margen_caja'] ?? null,
-                    "lm_precio_min_u" => $lote['precio_min_unitario'] ?? null,
-                    "lm_precio_min_c" => $lote['precio_min_caja'] ?? null
-                ]);
-
-                if ($lote_id <= 0) {
+                // Distribución opcional a sucursales (retrocompatible):
+                // sin 'distribuciones' el lote completo va a la sucursal registradora (Central, su_id=1);
+                // con 'distribuciones' [{su_id, unidades}] el remanente no asignado va a la registradora.
+                $destinos = [];
+                $asignado_total = 0;
+                if (!empty($lote['distribuciones']) && is_array($lote['distribuciones'])) {
+                    foreach ($lote['distribuciones'] as $dist) {
+                        $d_su = isset($dist['su_id']) ? (int)$dist['su_id'] : 0;
+                        $d_uds = isset($dist['unidades']) ? (int)$dist['unidades'] : 0;
+                        if ($d_su <= 0 || $d_uds <= 0) {
+                            $db->rollBack();
+                            return [
+                                'Alerta' => 'simple',
+                                'Titulo' => 'Distribución inválida',
+                                'texto' => 'Una distribución tiene sucursal o cantidad inválida.',
+                                'Tipo' => 'error'
+                            ];
+                        }
+                        if (isset($destinos[$d_su])) {
+                            $db->rollBack();
+                            return [
+                                'Alerta' => 'simple',
+                                'Titulo' => 'Distribución inválida',
+                                'texto' => 'Sucursal repetida en la distribución del lote ' . $numero_lote . '.',
+                                'Tipo' => 'error'
+                            ];
+                        }
+                        $stmt_su = $db->prepare("SELECT su_id FROM sucursales WHERE su_id = :su_id AND su_estado = 1");
+                        $stmt_su->bindParam(':su_id', $d_su, PDO::PARAM_INT);
+                        $stmt_su->execute();
+                        if (!$stmt_su->fetch(PDO::FETCH_ASSOC)) {
+                            $db->rollBack();
+                            return [
+                                'Alerta' => 'simple',
+                                'Titulo' => 'Distribución inválida',
+                                'texto' => 'Una sucursal de destino no existe o está inactiva.',
+                                'Tipo' => 'error'
+                            ];
+                        }
+                        $destinos[$d_su] = $d_uds;
+                        $asignado_total += $d_uds;
+                    }
+                    if ($asignado_total > $lm_cant_actual_unidades) {
+                        $db->rollBack();
+                        return [
+                            'Alerta' => 'simple',
+                            'Titulo' => 'Distribución inválida',
+                            'texto' => 'La cantidad distribuida supera el total del lote ' . $numero_lote . '.',
+                            'Tipo' => 'error'
+                        ];
+                    }
+                }
+                $remanente = $lm_cant_actual_unidades - $asignado_total;
+                if ($remanente > 0) {
+                    $destinos[$sucursal_id] = ($destinos[$sucursal_id] ?? 0) + $remanente;
+                }
+                if (empty($destinos)) {
                     $db->rollBack();
                     return [
                         'Alerta' => 'simple',
-                        'Titulo' => 'Error al registrar lote',
-                        'texto' => 'No se pudo registrar el lote del medicamento.',
+                        'Titulo' => 'Sin destino',
+                        'texto' => 'El lote ' . $numero_lote . ' no tiene cantidad válida para registrar.',
                         'Tipo' => 'error'
                     ];
                 }
 
+                $ids_creados = [];
+                $subtotal_acumulado = 0.0;
+                $total_destinos = count($destinos);
+                $indice_destino = 0;
+
+                foreach ($destinos as $su_destino => $uds_destino) {
+                    $indice_destino++;
+                    $cajas_destino = $cantidad_unidades > 0 ? intdiv((int)$uds_destino, (int)$cantidad_unidades) : 0;
+                    if ($indice_destino < $total_destinos) {
+                        $subtotal_destino = round($precio_caja_f * ((int)$uds_destino / $lm_cant_actual_unidades), 2);
+                    } else {
+                        $subtotal_destino = round($subtotal_lote - $subtotal_acumulado, 2);
+                    }
+                    $subtotal_acumulado += $subtotal_destino;
+
+                    $lote_id = self::agregar_lote_model($db, [
+                        "pr_id" => $pr_id_lote,
+                        "pr_id_compra" => $pr_id_lote,
+                        "med_id" => $medicamento_id,
+                        "su_id" => (int)$su_destino,
+                        "lm_numero_lote" => $numero_lote,
+                        "lm_cant_caja" => $cajas_destino,
+                        "lm_cant_blister" => 1,
+                        "lm_cant_unidad" => $cantidad_unidades,
+                        "lm_total_unidades" => (int)$uds_destino,
+                        "lm_cant_actual_cajas" => $cajas_destino,
+                        "lm_cant_actual_unidades" => (int)$uds_destino,
+                        "lm_precio_compra" => $precio_compra,
+                        "lm_precio_costo" => $precio_compra_caja,
+                        "lm_precio_venta" => $precio_venta,
+                        "lm_fecha_vencimiento" => $fecha_vencimiento,
+                        "lm_estado" => $lm_estado,
+                        "lm_costo_lista" => $precio_compra_caja,
+                        "lm_margen_u" => $lote['margen_unitario'] ?? null,
+                        "lm_margen_c" => $lote['margen_caja'] ?? null,
+                        "lm_precio_min_u" => $lote['precio_min_unitario'] ?? null,
+                        "lm_precio_min_c" => $lote['precio_min_caja'] ?? null
+                    ]);
+
+                    if ($lote_id <= 0) {
+                        $db->rollBack();
+                        return [
+                            'Alerta' => 'simple',
+                            'Titulo' => 'Error al registrar lote',
+                            'texto' => 'No se pudo registrar el lote del medicamento.',
+                            'Tipo' => 'error'
+                        ];
+                    }
+                    $ids_creados[] = $lote_id;
+
+                    $registros_auxiliares[] = [
+                        'tipo' => 'creacion',
+                        'lm_id' => $lote_id,
+                        'us_id' => $usuario_id,
+                        'hl_accion' => 'creacion',
+                        'hl_descripcion' => "Lote creado por compra #{$numero_compra} en estado '{$lm_estado}'."
+                    ];
+
+                    $detalle_result = self::agregar_detalle_compra_model($db, [
+                        "co_id" => $compra_id,
+                        "med_id" => $medicamento_id,
+                        "lm_id" => $lote_id,
+                        "cantidad" => (int)$uds_destino,
+                        "precio_unitario" => $precio_compra,
+                        "descuento" => 0.00,
+                        "subtotal" => $subtotal_destino
+                    ]);
+
+                    if ($detalle_result->rowCount() <= 0) {
+                        $db->rollBack();
+                        return [
+                            'Alerta' => 'simple',
+                            'Titulo' => 'Error en detalle',
+                            'texto' => 'No se pudo registrar el detalle de la compra.',
+                            'Tipo' => 'error'
+                        ];
+                    }
+
+                    if ($lm_estado === 'activo') {
+                        $inv_result = self::actualizar_inventario_model($db, [
+                            "su_id" => (int)$su_destino,
+                            "med_id" => $medicamento_id,
+                            "inv_total_cajas" => $cajas_destino,
+                            "inv_total_unidades" => (int)$uds_destino,
+                            "inv_total_valorado" => $subtotal_destino
+                        ]);
+
+                        if (!$inv_result) {
+                            $db->rollBack();
+                            return [
+                                'Alerta' => 'simple',
+                                'Titulo' => 'Error inventario',
+                                'texto' => 'No se pudo actualizar el inventario.',
+                                'Tipo' => 'error'
+                            ];
+                        }
+
+                        $mov_result = self::agregar_movimiento_inventario_model($db, [
+                            "lm_id" => $lote_id,
+                            "med_id" => $medicamento_id,
+                            "su_id" => (int)$su_destino,
+                            "us_id" => $usuario_id,
+                            "mi_tipo" => "entrada",
+                            "mi_cantidad" => (int)$uds_destino,
+                            "mi_unidad" => "unidad",
+                            "mi_referencia_tipo" => "compra",
+                            "mi_referencia_id" => $compra_id,
+                            "mi_motivo" => "Ingreso por compra {$numero_compra}"
+                        ]);
+
+                        if ($mov_result->rowCount() <= 0) {
+                            $db->rollBack();
+                            return [
+                                'Alerta' => 'simple',
+                                'Titulo' => 'Error movimiento',
+                                'texto' => 'No se pudo registrar el movimiento de inventario.',
+                                'Tipo' => 'error'
+                            ];
+                        }
+
+                        $registros_auxiliares[] = [
+                            'tipo' => 'activacion',
+                            'lm_id' => $lote_id,
+                            'us_id' => $usuario_id,
+                            'hl_accion' => 'activacion',
+                            'hl_descripcion' => "Lote activado automáticamente al registrar compra #{$numero_compra}."
+                        ];
+                    }
+                }
+
+                // Propagación de precios: una sola vez por ítem, excluyendo todos los lotes recién creados
                 $propagarPrecio = !empty($precio_venta) && $precio_venta > 0 && !empty($precio_compra) && $precio_compra > 0 && $precio_venta >= $precio_compra;
 
                 if (!$propagarPrecio) {
@@ -132,16 +296,22 @@ class compraModel extends mainModel
 
                 $lotes_existentes = [];
                 if ($propagarPrecio) {
+                    $placeholders_exc = [];
+                    foreach ($ids_creados as $i_exc => $cid_exc) {
+                        $placeholders_exc[] = ':exc_' . $i_exc;
+                    }
                     $sql_lotes = $db->prepare("
                         SELECT lm_id, lm_numero_lote, lm_precio_venta, su_id
                         FROM lote_medicamento
                         WHERE med_id = :med_id
                           AND lm_estado = 'activo'
                           AND lm_cant_actual_unidades > 0
-                          AND lm_id != :lote_id_excluir
+                          AND lm_id NOT IN (" . implode(',', $placeholders_exc) . ")
                     ");
                     $sql_lotes->bindParam(":med_id", $medicamento_id);
-                    $sql_lotes->bindParam(":lote_id_excluir", $lote_id);
+                    foreach ($ids_creados as $i_exc => $cid_exc) {
+                        $sql_lotes->bindValue(':exc_' . $i_exc, (int)$cid_exc, PDO::PARAM_INT);
+                    }
                     $sql_lotes->execute();
                     $lotes_existentes = $sql_lotes->fetchAll(PDO::FETCH_ASSOC);
                     usort($lotes_existentes, fn($a, $b) => $a['lm_id'] <=> $b['lm_id']);
@@ -193,84 +363,7 @@ class compraModel extends mainModel
                     }
                 }
 
-                $registros_auxiliares[] = [
-                    'tipo' => 'creacion',
-                    'lm_id' => $lote_id,
-                    'us_id' => $usuario_id,
-                    'hl_accion' => 'creacion',
-                    'hl_descripcion' => "Lote creado por compra #{$numero_compra} en estado '{$lm_estado}'."
-                ];
 
-                $detalle_result = self::agregar_detalle_compra_model($db, [
-                    "co_id" => $compra_id,
-                    "med_id" => $medicamento_id,
-                    "lm_id" => $lote_id,
-                    "cantidad" => $lm_cant_actual_unidades,
-                    "precio_unitario" => $precio_compra,
-                    "descuento" => 0.00,
-                    "subtotal" => $subtotal_lote
-                ]);
-
-                if ($detalle_result->rowCount() <= 0) {
-                    $db->rollBack();
-                    return [
-                        'Alerta' => 'simple',
-                        'Titulo' => 'Error en detalle',
-                        'texto' => 'No se pudo registrar el detalle de la compra.',
-                        'Tipo' => 'error'
-                    ];
-                }
-
-                if ($lm_estado === 'activo') {
-                    $inv_result = self::actualizar_inventario_model($db, [
-                        "su_id" => $sucursal_id,
-                        "med_id" => $medicamento_id,
-                        "inv_total_cajas" => $cantidad_cajas,
-                        "inv_total_unidades" => $lm_cant_actual_unidades,
-                        "inv_total_valorado" => $subtotal_lote
-                    ]);
-
-                    if (!$inv_result) {
-                        $db->rollBack();
-                        return [
-                            'Alerta' => 'simple',
-                            'Titulo' => 'Error inventario',
-                            'texto' => 'No se pudo actualizar el inventario.',
-                            'Tipo' => 'error'
-                        ];
-                    }
-
-                    $mov_result = self::agregar_movimiento_inventario_model($db, [
-                        "lm_id" => $lote_id,
-                        "med_id" => $medicamento_id,
-                        "su_id" => $sucursal_id,
-                        "us_id" => $usuario_id,
-                        "mi_tipo" => "entrada",
-                        "mi_cantidad" => $lm_cant_actual_unidades,
-                        "mi_unidad" => "unidad",
-                        "mi_referencia_tipo" => "compra",
-                        "mi_referencia_id" => $compra_id,
-                        "mi_motivo" => "Ingreso por compra {$numero_compra}"
-                    ]);
-
-                    if ($mov_result->rowCount() <= 0) {
-                        $db->rollBack();
-                        return [
-                            'Alerta' => 'simple',
-                            'Titulo' => 'Error movimiento',
-                            'texto' => 'No se pudo registrar el movimiento de inventario.',
-                            'Tipo' => 'error'
-                        ];
-                    }
-
-                    $registros_auxiliares[] = [
-                        'tipo' => 'activacion',
-                        'lm_id' => $lote_id,
-                        'us_id' => $usuario_id,
-                        'hl_accion' => 'activacion',
-                        'hl_descripcion' => "Lote activado automáticamente al registrar compra #{$numero_compra}."
-                    ];
-                }
             }
 
             $db->commit();

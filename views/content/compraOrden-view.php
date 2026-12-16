@@ -199,21 +199,26 @@ $ultima_compra = $ins_med->ultima_compra_controller();
             </div>
             <div class="cb" style="overflow: visible !important;">
                 <div class="filtro-dinamico">
-                    <div class="fr3">
+                    <div class="fr2">
                         <div class="fg">
                             <label class="fl" for="Proveedor_filtro">Proveedor</label>
                             <div class="search-wrapper" style="position: relative;">
                                 <input type="text" class="inp" id="dd_Proveedor_filtro" placeholder="Buscar proveedor..." autocomplete="off">
                                 <div id="dd_Proveedor_filtro_res" class="search-results-dropdown" style="position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;"></div>
                             </div>
-                            <select class="sel select-filtro" name="Proveedor_filtro" id="Proveedor_filtro" onchange="actualizarProveedor()" style="display: none;">
-                                <option value="">Todos</option>
-                                <?php foreach ($datos_select['proveedores'] as $pro) { ?>
-                                    <option value="<?php echo $pro['pr_id']; ?>" data-nit="<?php echo $pro['pr_nit']; ?>"><?php echo $pro['pr_razon_social']; ?></option>
-                                <?php } ?>
-                            </select>
+
+                            <label class="fl" for="buscarMedicamento">Buscar Medicamento</label>
+                            <div class="inpg">
+                                <input class="inp" type="text" name="termino" id="buscarMedicamento" placeholder="Buscar medicamento...">
+                                <button type="button" class="btn btn-def btn-search">
+                                    <ion-icon name="search-outline"></ion-icon>
+                                </button>
+                            </div>
+
+                            
                         </div>
-                        <div class="fg">
+                        <div class="fg" style="display: none;">
+                            
                             <label class="fl" for="Form_reg">Forma Farmacéutica</label>
                             <div class="search-wrapper" style="position: relative;">
                                 <input type="text" class="inp" id="dd_Form_reg" placeholder="Buscar forma..." autocomplete="off">
@@ -226,7 +231,7 @@ $ultima_compra = $ins_med->ultima_compra_controller();
                                 <?php } ?>
                             </select>
                         </div>
-                        <div class="fg">
+                        <div class="fg" style="display: none;">
                             <label class="fl" for="Via_reg">Vía de Administración</label>
                             <div class="search-wrapper" style="position: relative;">
                                 <input type="text" class="inp" id="dd_Via_reg" placeholder="Buscar vía..." autocomplete="off">
@@ -241,7 +246,7 @@ $ultima_compra = $ins_med->ultima_compra_controller();
                         </div>
                     </div>
                     <div class="fr1">
-                        <div class="fg">
+                        <div class="fg" style="display: none;">
                             <label class="fl" for="Uso_reg">Uso Farmacológico</label>
                             <div class="search-wrapper" style="position: relative;">
                                 <input type="text" class="inp" id="dd_Uso_reg" placeholder="Buscar uso..." autocomplete="off">
@@ -255,13 +260,12 @@ $ultima_compra = $ins_med->ultima_compra_controller();
                             </select>
                         </div>
                         <div class="fg">
-                            <label class="fl" for="buscarMedicamento">Buscar Medicamento</label>
-                            <div class="inpg">
-                                <input class="inp" type="text" name="termino" id="buscarMedicamento" placeholder="Buscar medicamento...">
-                                <button type="button" class="btn btn-def btn-search">
-                                    <ion-icon name="search-outline"></ion-icon>
-                                </button>
-                            </div>
+                            <select class="sel select-filtro" name="Proveedor_filtro" id="Proveedor_filtro" onchange="actualizarProveedor()" style="display: none;">
+                                <option value="">Todos</option>
+                                <?php foreach ($datos_select['proveedores'] as $pro) { ?>
+                                    <option value="<?php echo $pro['pr_id']; ?>" data-nit="<?php echo $pro['pr_nit']; ?>"><?php echo $pro['pr_razon_social']; ?></option>
+                                <?php } ?>
+                            </select>
                         </div>
                     </div>
                 </div>
@@ -305,26 +309,6 @@ $ultima_compra = $ins_med->ultima_compra_controller();
             </div>
         </div>
 
-        <!-- Sucursal -->
-        <div class="card mb16">
-            <div class="ch">
-                <span class="ct">¿En que sucursal se registrara la compra? </span>
-            </div>
-            <div class="cb">
-                <div class="fr">
-                    <div class="fg">
-                        <label class="fl" for="sucursal_reg">Sucursal*</label>
-                        <select class="sel" name="sucursal_reg" id="sucursal_reg">
-                            <?php foreach ($datos_select['sucursales'] as $suc) { ?>
-                                <option value="<?php echo $suc['su_id']; ?>" <?php echo ($suc['su_id'] == $_SESSION['id_smp']) ? 'selected' : ''; ?>>
-                                    <?php echo $suc['su_nombre']; ?>
-                                </option>
-                            <?php } ?>
-                        </select>
-                    </div>
-                </div>
-            </div>
-        </div>
         <!-- TOTALES -->
         <div class="card">
             <div class="ch">
@@ -443,6 +427,10 @@ $ultima_compra = $ins_med->ultima_compra_controller();
     </div>
 </div>
 
+<script>
+window.SUCURSALES_COMPRA = <?php echo json_encode(array_map(function ($s) { return ['su_id' => (int)$s['su_id'], 'su_nombre' => $s['su_nombre']]; }, $datos_select['sucursales'] ?? []), JSON_UNESCAPED_UNICODE); ?>;
+window.COMPRA_PUEDE_DISTRIBUIR = <?php echo ((int)($_SESSION['rol_smp'] ?? 0) === 1) ? 'true' : 'false'; ?>;
+</script>
 <script src="<?php echo SERVER_URL; ?>views/script/compraOrden-view.js"></script>
 <script>
     function handleSelectItem(id, nombre) {

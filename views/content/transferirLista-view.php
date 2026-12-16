@@ -10,6 +10,7 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
     // La sucursal de origen viaja como segmento de la ruta: transferirLista/5/
     $segmentos = isset($_GET['views']) ? explode('/', (string)$_GET['views']) : array();
     $sucursal_origen = isset($segmentos[1]) && $segmentos[1] !== '' ? (int)$segmentos[1] : 0;
+    if ($sucursal_origen === 0) { $sucursal_origen = 1; } // PROVISIONAL: salto directo a Central (revertir: eliminar esta línea)
 
     if ($sucursal_origen > 0) {
         $permitida = false;
@@ -112,7 +113,7 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                     <div class="th4" style="color:var(--accent-primary)"><?php echo htmlspecialchars($sucursal_origen_nombre); ?></div>
                 </div>
             </div>
-            <a class="btn btn-def" href="<?php echo SERVER_URL; ?>transferirLista/">
+            <a class="btn btn-def" href="<?php echo SERVER_URL; ?>transferirLista/" style="display:none;">
                 <ion-icon name="arrow-back-outline"></ion-icon> Cambiar sucursal
             </a>
         </div>
@@ -246,6 +247,7 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 <input type="hidden" id="modal-lm-id-transfer">
                 <input type="hidden" id="modal-med-id-transfer">
                 <input type="hidden" id="modal-precio-compra-transfer">
+                <input type="hidden" id="modal-precio-costo-transfer">
                 <input type="hidden" id="modal-precio-venta-transfer">
                 <input type="hidden" id="modal-cant-blister-transfer">
                 <input type="hidden" id="modal-cant-unidad-transfer">
@@ -264,11 +266,11 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 <div class="fr mb16">
                     <div class="fg">
                         <label class="fl req">Cantidad (cajas)</label>
-                        <input class="inp" type="number" id="modal-cantidad-cajas-transfer" min="1" required>
+                        <input class="inp" type="number" id="modal-cantidad-cajas-transfer" min="0" required>
                     </div>
                     <div class="fg">
                         <label class="fl req">Cantidad (unidades)</label>
-                        <input class="inp" type="number" id="modal-cantidad-unidades-transfer" min="1" required>
+                        <input class="inp" type="number" id="modal-cantidad-unidades-transfer" min="0" required>
                     </div>
                 </div>
 

@@ -23,6 +23,8 @@ $rol_usuario = (int)$_SESSION['rol_smp'];
    la deduce de la sesion. El segmento de la URL es solo la eleccion de pantalla,
    no una autorizacion. */
 $sucursales = $ins_ajuste->sucursales_permitidas_controlador();
+// Oculta la sucursal central (su_id = 1) del selector; para revertir, comentar esta línea.
+$sucursales = array_values(array_filter($sucursales, function ($s) { return (int)$s['su_id'] !== 1; }));
 
 $segmentos = isset($_GET['views']) ? explode('/', (string)$_GET['views']) : array();
 $sucursal_elegida = isset($segmentos[1]) && $segmentos[1] !== '' ? (int)$segmentos[1] : 0;
@@ -295,6 +297,11 @@ if ($sucursal_elegida > 0) {
                 background: #f1f3f4;
                 color: #5f6368;
                 cursor: not-allowed;
+            }
+            /* Ocultar columna "Acción" solo en la tabla de resultados de búsqueda */
+            #resultados-busqueda-container th:last-child,
+            #resultados-busqueda-container td:last-child {
+                display: none;
             }
         `;
         document.head.appendChild(estiloLectura);
@@ -619,6 +626,11 @@ if ($sucursal_elegida > 0) {
                 <div class="card">
                     <div class="ch">
                         <div class="ct"><ion-icon name="archive-outline"></ion-icon> Lotes Activos</div>
+                        <div class="tbr">
+                            <button type="button" class="btn btn-def" id="btn-agregar-lote" title="Agregar nuevo lote clonado desde último lote base">
+                                <ion-icon name="add-outline"></ion-icon> Agregar lote
+                            </button>
+                        </div>
                     </div>
                     <div class="cb">
                         <div class="tabla-contenedor table-container">
@@ -729,6 +741,14 @@ if ($sucursal_elegida > 0) {
         }
     });
 
+    /* Botón "Agregar lote" en el encabezado de la tabla de lotes. */
+    edicionContainer.addEventListener('click', function (ev) {
+        const boton = ev.target.closest('#btn-agregar-lote');
+        if (boton) {
+            agregarLoteDesdeBase();
+        }
+    });
+
     /* Calculo rapido: al escribir en "Unidades Actuales" se recalculan las cajas
        completas con la misma formula que usan Venta y Devolucion
        (cajas = piso de unidades / unidades_por_caja). El factor por lote viaja
@@ -756,6 +776,43 @@ if ($sucursal_elegida > 0) {
         }
 
         return cajas;
+    }
+
+    /* Crea un nuevo lote clonado desde el último lote base (activo o terminado)
+       del medicamento en cualquier sucursal. El lote se inserta al final de la
+       tabla con 1 caja y las unidades por caja del lote base, listo para editar. */
+    async function agregarLoteDesdeBase() {
+        const medicamentoId = document.getElementById('medicamento_id');
+        if (!medicamentoId || !medicamentoId.value) {
+            Swal.fire('Error', 'No hay medicamento seleccionado.', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('btn-agregar-lote');
+        if (btn) btn.disabled = true;
+
+        try {
+            const datos = await pedir({
+                accion: 'crear_lote_ajuste',
+                medicamento_id: medicamentoId.value,
+                sucursal_id: SUCURSAL_ID
+            });
+
+            if (datos.error) {
+                Swal.fire('Error', datos.error, 'error');
+                return;
+            }
+
+            Swal.fire('Éxito', datos.success, 'success');
+
+            /* Recargar el formulario para mostrar el nuevo lote en la tabla. */
+            cargarDatosMedicamento(Number(medicamentoId.value));
+
+        } catch (error) {
+            Swal.fire('Error', error.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     }
 
     async function guardarMedicamento(boton) {
