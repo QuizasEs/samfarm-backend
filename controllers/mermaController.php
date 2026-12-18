@@ -262,7 +262,7 @@ class mermaController extends mermaModel
         }
 
         $Npaginas = ceil($total / $registros);
-        $mostrar_columna_sucursal = ($rol_usuario == 1);
+        $mostrar_columna_sucursal = ($rol_usuario == 1 && $select2 === '');
 
         $tabla .= '
             <div class="table-container">

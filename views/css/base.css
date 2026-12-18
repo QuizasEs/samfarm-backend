@@ -2167,3 +2167,31 @@ img, table, pre, .tw { max-width: 100%; }
 #form-venta-caja .search-wrapper {
     overflow: visible !important;
 }
+
+/* ===================== Selección de sucursal (inventario) ===================== */
+/* Clases acotadas para no interferir con el resto del proyecto */
+.inv-suc-grid { gap: 18px; }
+.inv-suc-card {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    overflow: hidden;
+    transition: transform var(--tr), box-shadow var(--tr), border-color var(--tr);
+}
+.inv-suc-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent-primary);
+    box-shadow: 0 6px 18px var(--shadow-md);
+}
+.inv-suc-img {
+    display: block;
+    width: 100%;
+    height: 210px;
+    object-fit: cover;
+}
+.inv-suc-body {
+    text-align: center;
+}
+.inv-suc-body .th4 {
+    margin-bottom: 4px;
+}

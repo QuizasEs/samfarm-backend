@@ -34,30 +34,25 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
         </div>
     </div>
 
-    <div class="card mb16">
+<div class="card mb16">
         <div class="ch">
             <div class="ct"><ion-icon name="business-outline"></ion-icon> Sucursal</div>
         </div>
         <div class="cb">
             <?php if (empty($sucursales)): ?>
-                <p class="txctr tmut" style="padding: 20px;">
-                    <ion-icon name="alert-circle-outline" style="font-size: 48px;"></ion-icon><br>
-                    No tiene ninguna sucursal activa asignada para consultar el inventario
-                </p>
+                <div class="empty">
+                    <ion-icon name="alert-circle-outline" class="empi"></ion-icon>
+                    <div class="empt">No hay sucursales disponibles</div>
+                    <div class="empx">No tiene ninguna sucursal activa asignada para consultar el inventario.</div>
+                </div>
 <?php else: ?>
-                <div class="grid3">
+                <div class="grid3 inv-suc-grid">
                     <?php foreach ($sucursales as $s) { ?>
-                        <a class="card" style="text-decoration:none;color:inherit;display:block;"
-                           href="<?php echo SERVER_URL; ?>inventarioLista/<?php echo (int)$s['su_id']; ?>/">
-                            <div class="cb" style="display:flex;align-items:center;gap:14px;">
-                                <div class="siw bl" style="width:48px;height:48px;">
-                                    <ion-icon name="business-outline" style="font-size:24px"></ion-icon>
-                                </div>
-                                <div style="flex:1;">
-                                    <div class="th4"><?php echo htmlspecialchars($s['su_nombre']); ?></div>
-                                    <div class="tbs tmut">Consultar inventario de esta sucursal</div>
-                                </div>
-                                <ion-icon name="chevron-forward" style="font-size:22px;color:var(--text-faint)"></ion-icon>
+                        <a class="card inv-suc-card" href="<?php echo SERVER_URL; ?>inventarioLista/<?php echo (int)$s['su_id']; ?>/">
+                            <img class="inv-suc-img" src="<?php echo SERVER_URL; ?>views/assets/img/sucursal.jpg" alt="<?php echo htmlspecialchars($s['su_nombre']); ?>">
+                            <div class="cb inv-suc-body">
+                                <div class="th4"><?php echo htmlspecialchars($s['su_nombre']); ?></div>
+                                <div class="tbs tmut">Consultar inventario de esta sucursal</div>
                             </div>
                         </a>
                     <?php } ?>

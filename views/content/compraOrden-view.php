@@ -433,11 +433,11 @@ window.COMPRA_PUEDE_DISTRIBUIR = <?php echo ((int)($_SESSION['rol_smp'] ?? 0) ==
 </script>
 <script src="<?php echo SERVER_URL; ?>views/script/compraOrden-view.js"></script>
 <script>
-    function handleSelectItem(id, nombre) {
+    function handleSelectItem(id, nombre, proveedor) {
         if (typeof ModalManager !== 'undefined' && ModalManager.abrirModal) {
-            ModalManager.abrirModal(id, nombre);
+            ModalManager.abrirModal(id, nombre, proveedor);
         } else if (typeof abrirModal === 'function') {
-            abrirModal(id, nombre);
+            abrirModal(id, nombre, proveedor);
         }
     }
 </script>

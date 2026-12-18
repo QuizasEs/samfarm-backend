@@ -77,6 +77,9 @@ class loginController extends loginModel
             $_SESSION['apellido_materno_smp'] = $row['us_apellido_materno'];
             $_SESSION['sucursal_smp'] = $row['su_id'];
             $_SESSION['rol_smp'] = $row['ro_id'];
+            if ((int)$row['ro_id'] === 1) {
+                $_SESSION['voz_bienvenida_pendiente'] = true;
+            }
             /*$_SESSION[''] = $row[''];
             $_SESSION[''] = $row['']; */
             $_SESSION['token_smp'] = md5(uniqid(mt_rand(), true));

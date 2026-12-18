@@ -6,7 +6,64 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
     $ins_med = new medicamentoController();
     $datos_select = $ins_med->datos_extras_controller();
 
+    require_once "./controllers/inventarioController.php";
+    $ins_inventario = new inventarioController();
+
+    $rol_usuario = (int)$_SESSION['rol_smp'];
+    $sucursales = $ins_inventario->sucursales_permitidas_controlador($rol_usuario, (int)($_SESSION['sucursal_smp'] ?? 0));
+
+    $segmentos = isset($_GET['views']) ? explode('/', (string)$_GET['views']) : array();
+    $sucursal_elegida = isset($segmentos[1]) && $segmentos[1] !== '' ? (int)$segmentos[1] : 0;
+
+    $sucursal_nombre = '';
+    $sucursal_permitida = 0;
+    if ($sucursal_elegida > 0) {
+        foreach ($sucursales as $s) {
+            if ((int)$s['su_id'] === $sucursal_elegida) {
+                $sucursal_permitida = (int)$s['su_id'];
+                $sucursal_nombre = $s['su_nombre'];
+            }
+        }
+    }
 ?>
+
+<?php if ($sucursal_permitida === 0): ?>
+
+    <div class="ph">
+        <div>
+            <div class="ptit"><ion-icon name="receipt-outline"></ion-icon> Historial de Ventas</div>
+            <div class="psub">Elija la sucursal cuyo historial de ventas desea consultar</div>
+        </div>
+    </div>
+
+    <div class="card mb16">
+        <div class="ch">
+            <div class="ct"><ion-icon name="business-outline"></ion-icon> Sucursal</div>
+        </div>
+        <div class="cb">
+            <?php if (empty($sucursales)): ?>
+                <div class="empty">
+                    <ion-icon name="alert-circle-outline" class="empi"></ion-icon>
+                    <div class="empt">No hay sucursales disponibles</div>
+                    <div class="empx">No tiene ninguna sucursal activa asignada para consultar el historial de ventas.</div>
+                </div>
+            <?php else: ?>
+                <div class="grid3 inv-suc-grid">
+                    <?php foreach ($sucursales as $s) { ?>
+                        <a class="card inv-suc-card" href="<?php echo SERVER_URL; ?>ventasHistorialLista/<?php echo (int)$s['su_id']; ?>/">
+                            <img class="inv-suc-img" src="<?php echo SERVER_URL; ?>views/assets/img/sucursal.jpg" alt="<?php echo htmlspecialchars($s['su_nombre']); ?>">
+                            <div class="cb inv-suc-body">
+                                <div class="th4"><?php echo htmlspecialchars($s['su_nombre']); ?></div>
+                                <div class="tbs tmut">Consultar el historial de ventas de esta sucursal</div>
+                            </div>
+                        </a>
+                    <?php } ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+<?php else: ?>
 
     <div class="tabla-dinamica"
         data-ajax-table="true"
@@ -19,9 +76,12 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                 <div class="ptit">
                     <ion-icon name="receipt-outline"></ion-icon> Historial de Ventas
                 </div>
-                <div class="psub">Consulte y administre el historial completo de ventas realizadas</div>
+                <div class="psub">Consulte y administre el historial completo de ventas realizadas<?php if ($sucursal_permitida > 0): ?> &mdash; Sucursal: <strong><?php echo htmlspecialchars($sucursal_nombre); ?></strong><?php endif; ?></div>
             </div>
             <div class="tbr">
+                <a class="btn btn-out" href="<?php echo SERVER_URL; ?>ventasHistorialLista/">
+                    <ion-icon name="swap-horizontal-outline"></ion-icon> Cambiar sucursal
+                </a>
                 <?php if ($_SESSION['rol_smp'] == 1) { ?>
                         <button type="button" id="btnExportarExcel" class="btn btn-out">
                             <ion-icon name="download-outline"></ion-icon> Exportar Excel
@@ -51,8 +111,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
                                 <label class="fl">Sucursales</label>
                                 <select class="sel select-filtro" name="select1">
                                     <option value="">Todas las sucursales</option>
-                                    <?php foreach ($datos_select['sucursales'] as $sucursal) { ?>
-                                        <option value="<?php echo $sucursal['su_id'] ?>"><?php echo $sucursal['su_nombre'] ?></option>
+                                    <?php foreach ($sucursales as $sucursal) { ?>
+                                        <option value="<?php echo $sucursal['su_id'] ?>" <?php echo ($sucursal['su_id'] == $sucursal_permitida) ? 'selected' : ''; ?>><?php echo $sucursal['su_nombre'] ?></option>
                                     <?php } ?>
                                 </select>
                             </div>
@@ -406,6 +466,8 @@ if (isset($_SESSION['id_smp']) && ($_SESSION['rol_smp'] == 1 || $_SESSION['rol_s
             </div>
         </div>
     </div>
+
+<?php endif; ?>
 
 <?php } else { ?>
     <div class="pg">

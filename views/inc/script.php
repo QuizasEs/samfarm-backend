@@ -1,4 +1,4 @@
-﻿<script>
+<script>
     // funcionamiento del modo oscuro
     const toggle = document.querySelector('#darkModeToggleInput'); // el input real
     const body = document.querySelector('body');
@@ -214,7 +214,7 @@
             }
 
             resultados.innerHTML = data.map((item, index) => `
-        <tr class="fila-seleccionable" onclick="handleSelectItem(${item.med_id}, '${escapeHtml(item.nombre || '')}')" style="cursor:pointer;">
+        <tr class="fila-seleccionable" onclick="handleSelectItem(${item.med_id}, '${escapeHtml(item.nombre || '')}', '${escapeHtml(item.proveedor || '')}')" style="cursor:pointer;">
             <td>${index + 1}</td>
             <td>${escapeHtml(item.nombre || 'N/A')}</td>
             <td>${escapeHtml(item.med_presentacion || 'N/A')}</td>
@@ -369,6 +369,7 @@
         const modalId = document.getElementById("modalMedicamentoId");
         const contenedorLista = document.getElementById("items-compra");
         const listaLotes = [];
+        let proveedorSeleccionado = '';
 
         let contadorLote = 0;
         let modoEdicion = false;
@@ -434,7 +435,7 @@
         }
 
         /** 🔓 Abre el modal de lote (modo agregar) */
-        function abrirModal(id, nombre) {
+        function abrirModal(id, nombre, proveedor) {
             if (!modal) return;
             modoEdicion = false;
             indiceEdicion = null;
@@ -442,6 +443,7 @@
             setTimeout(() => modal.classList.add('open'), 10);
             modalId.value = id;
             modalNombre.textContent = nombre;
+            proveedorSeleccionado = typeof proveedor === 'string' ? proveedor : '';
             limpiarCampos();
 
             const numeroLoteInput = document.getElementById("numero_lote");
@@ -468,6 +470,7 @@
             setTimeout(() => modal.classList.add('open'), 10);
             modalId.value = lote.id_medicamento;
             modalNombre.textContent = lote.nombre;
+            proveedorSeleccionado = lote.proveedor || '';
 
             // El número de lote es informativo y NO se regenera en edición
             const numeroLoteInput = document.getElementById("numero_lote");
@@ -565,6 +568,7 @@
                 cantidad,
                 cantidad_blister: 1,
                 cantidad_unidades: cantidadUnidades,
+                proveedor: proveedorSeleccionado,
                 vencimiento,
                 precioCompra,
                 precioVenta,
@@ -580,10 +584,9 @@
         /** ➕ Agrega un nuevo lote o guarda la edición de uno existente */
         function agregarLote() {
             const datos = validarCampos();
-            if (!datos) {
-                alert('Datos inválidos en el modal. Verifica que todos los campos estén llenos correctamente.');
-                return;
-            }
+            // validarCampos() ya muestra el error con SweetAlert y devuelve false;
+            // por eso no se usa alert() nativo aquí para evitar duplicados.
+            if (!datos) return;
 
             const id = modalId.value;
             const nombre = modalNombre.textContent;
@@ -610,6 +613,12 @@
                 }
                 Swal.fire('Éxito', 'Lote editado correctamente', 'success');
             } else {
+                // Evitar duplicar el mismo medicamento (independiente de la distribución a sucursales)
+                const duplicado = listaLotes.find(l => String(l.id_medicamento) === String(id));
+                if (duplicado) {
+                    Swal.fire('Error', 'Este medicamento ya está agregado a la compra. Edita el lote existente o elimínalo antes de volver a agregarlo.', 'error');
+                    return;
+                }
                 listaLotes.push({
                     id_medicamento: id,
                     nombre,
@@ -638,12 +647,16 @@
                 if (puedeDistribuir()) {
                     const escDist = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                     const evDist = evaluarDesignacion(lote);
-                    const filasHtml = evDist.dists.map(d => filaDistribucionCardHtml(i, d.su_id, d.unidades)).join('');
+                    const usadasInicial = new Set(evDist.dists.map(d => String(d.su_id)));
+                    const filasHtml = evDist.dists.map(d => {
+                        const otras = Array.from(usadasInicial).filter(x => x !== String(d.su_id));
+                        return filaDistribucionCardHtml(i, d.su_id, d.unidades, otras, true, false);
+                    }).join('');
                     distHtml = `
                             <div class="lote-detalles fila-3 dist-card" data-lote-index="${i}" style="border-top:1px dashed var(--bg-secondary);">
                                 <span class="text-muted"><ion-icon name="storefront-outline"></ion-icon> <strong>Designación a sucursales (opcional):</strong> el resto va a Central</span>
                                 <div class="dist-filas-card" style="margin-top:8px;">${filasHtml}</div>
-                                <button type="button" class="btn btn-out btn-sm" onclick="ModalManager.agregarFilaDistribucionCard(${i})"><ion-icon name="add-outline"></ion-icon> Agregar sucursal</button>
+                                <button type="button" class="btn btn-out btn-sm btn-add-dist" onclick="ModalManager.agregarFilaDistribucionCard(${i})"><ion-icon name="add-outline"></ion-icon> Agregar sucursal</button>
                                 <div class="fh dist-resumen-card" style="margin-top:6px;${evDist.error ? 'color:#dc3545;' : ''}">${escDist(textoDesignacion(evDist))}</div>
                             </div>`;
                 }
@@ -658,7 +671,10 @@
 
                             <div class="lote-detalles mt-2 fila-1">
                                 <span class="text-muted"><ion-icon name="clipboard-outline"></ion-icon> <strong>Lote:</strong> ${lote.numero}</span>
-                                <span class="espacio text-muted"><ion-icon name="cube-outline"></ion-icon> <strong>Cant:</strong> ${lote.cantidad}</span>
+                                <span class="espacio text-muted"><ion-icon name="cube-outline"></ion-icon> <strong>Cajas:</strong> ${lote.cantidad}</span>
+                                <span class="espacio text-muted"><ion-icon name="layers-outline"></ion-icon> <strong>Unid. por caja:</strong> ${lote.cantidad_unidades || 1}</span>
+                                <span class="espacio text-info"><ion-icon name="archive-outline"></ion-icon> <strong>Total ingresando:</strong> ${((parseInt(lote.cantidad, 10) || 0) * (parseInt(lote.cantidad_unidades, 10) || 1)).toLocaleString('es-BO')} uds.</span>
+                                <span class="espacio text-muted"><ion-icon name="business-outline"></ion-icon> <strong>Proveedor:</strong> ${lote.proveedor || 'Sin proveedor'}</span>
                                 <span class="espacio text-muted"><ion-icon name="calendar-outline"></ion-icon> <strong>Vence:</strong> ${formatearFecha(lote.vencimiento)}</span>
                             </div>
 
@@ -682,6 +698,11 @@
 
         `;
             }).join("");
+            if (puedeDistribuir()) {
+                for (let i = 0; i < listaLotes.length; i++) {
+                    sincronizarDistribucionCard(i, true);
+                }
+            }
         }
 
         function formatearFecha(fecha) {
@@ -733,9 +754,35 @@
             return found ? found.su_nombre : ('Sucursal #' + id);
         }
 
-        function opcionesSucursalDist(pre) {
+        function opcionesSucursalDist(pre, excluir, conPlaceholder) {
             const lista = Array.isArray(window.SUCURSALES_COMPRA) ? window.SUCURSALES_COMPRA : [];
-            return lista.map(s => `<option value="${s.su_id}" ${s.su_id === pre ? 'selected' : ''}>${s.su_nombre}</option>`).join('');
+            const excl = Array.isArray(excluir) ? excluir.map(x => String(x)) : [];
+            const opciones = lista
+                .filter(s => String(s.su_id) !== '1' && !excl.includes(String(s.su_id)))
+                .map(s => `<option value="${s.su_id}" ${String(s.su_id) === String(pre) ? 'selected' : ''}>${s.su_nombre}</option>`)
+                .join('');
+            if (conPlaceholder) {
+                return `<option value="">Seleccione sucursal...</option>` + opciones;
+            }
+            return opciones;
+        }
+
+        /** Estado actual de las filas de designación de un lote */
+        function estadoFilas(i) {
+            const card = tarjetaDesignacion(i);
+            if (!card) return { rows: [], usadas: new Set(), disponibles: [] };
+            const lote = listaLotes[i];
+            const filas = Array.from(card.querySelectorAll('.dist-fila-card'));
+            const rows = filas.map(fila => {
+                const sel = fila.querySelector('.dist-sucursal-card');
+                const inp = fila.querySelector('.dist-unidades-card');
+                return { sel, inp, suId: sel ? (parseInt(sel.value, 10) || 0) : 0, uds: inp ? (parseInt(inp.value, 10) || 0) : 0 };
+            });
+            const usadas = new Set();
+            rows.forEach(r => { if (r.suId > 0 && r.uds > 0) usadas.add(String(r.suId)); });
+            const todas = Array.isArray(window.SUCURSALES_COMPRA) ? window.SUCURSALES_COMPRA : [];
+            const disponibles = todas.filter(s => String(s.su_id) !== '1' && !usadas.has(String(s.su_id)));
+            return { rows, usadas, disponibles, lote, card };
         }
 
         function puedeDistribuir() {
@@ -771,9 +818,11 @@
             return 'Asignado: ' + ev.asignado + ' uds. Restante a Central: ' + ev.restante + ' uds.';
         }
 
-        function filaDistribucionCardHtml(i, suPre, udsPre) {
+        function filaDistribucionCardHtml(i, suPre, udsPre, excluir, bloqueado, placeholder) {
+            const selAttrs = bloqueado ? 'disabled' : '';
+            const ph = (typeof placeholder !== 'undefined' ? placeholder : true);
             return `<div class="dist-fila-card" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-                <select class="sel dist-sucursal-card" style="flex:1;" onchange="ModalManager.sincronizarDistribucionCard(${i})">${opcionesSucursalDist(parseInt(suPre, 10) || 0)}</select>
+                <select class="sel dist-sucursal-card" style="flex:1;" onchange="ModalManager.sincronizarDistribucionCard(${i})" ${selAttrs}>${opcionesSucursalDist(parseInt(suPre, 10) || 0, excluir, ph)}</select>
                 <input type="number" class="inp dist-unidades-card" style="width:130px;" min="1" placeholder="Unidades" value="${parseInt(udsPre, 10) || ''}" oninput="ModalManager.sincronizarDistribucionCard(${i})">
                 <button type="button" class="btn btn-dan" onclick="ModalManager.quitarFilaDistribucionCard(this, ${i})"><ion-icon name="trash-outline"></ion-icon></button>
             </div>`;
@@ -784,19 +833,35 @@
             return contenedorLista.querySelector('.dist-card[data-lote-index="' + i + '"]');
         }
 
-        function sincronizarDistribucionCard(i) {
+        function sincronizarDistribucionCard(i, silencioso) {
             const lote = listaLotes[i];
             if (!lote) return null;
             const card = tarjetaDesignacion(i);
             if (!card) return null;
-            const dists = [];
-            card.querySelectorAll('.dist-fila-card').forEach(fila => {
-                const sel = fila.querySelector('.dist-sucursal-card');
-                const inp = fila.querySelector('.dist-unidades-card');
-                const suId = sel ? (parseInt(sel.value, 10) || 0) : 0;
-                const uds = inp ? (parseInt(inp.value, 10) || 0) : 0;
-                if (suId > 0 && uds > 0) dists.push({ su_id: suId, unidades: uds });
+
+            const st = estadoFilas(i);
+            const rows = st.rows;
+
+            // Bloquear solo cuando la designación está completa (sucursal + unidades).
+            // Si aún no hay unidades, el usuario puede cambiar la sucursal; para cambiar
+            // una designación completada hay que eliminar la fila.
+rows.forEach(r => {
+                if (!r.sel) return;
+                const completa = r.suId > 0 && r.uds > 0;
+                if (completa) {
+                    r.sel.disabled = true; // designación completa: fijada; solo se cambia eliminando la fila
+                } else if (r.suId === 0) {
+                    // aún sin sucursal: editable y con opciones actualizadas (excluye Central y ya usadas)
+                    r.sel.disabled = false;
+                    r.sel.innerHTML = opcionesSucursalDist('', Array.from(st.usadas), true);
+                    r.sel.selectedIndex = 0;
+                } else {
+                    // sucursal elegida pero sin unidades todavía: editable, no recrear opciones
+                    r.sel.disabled = false;
+                }
             });
+
+            const dists = rows.filter(r => r.suId > 0 && r.uds > 0).map(r => ({ su_id: r.suId, unidades: r.uds }));
             if (dists.length > 0) {
                 lote.distribuciones = dists;
             } else {
@@ -810,8 +875,35 @@
             }
             const resumen = card.querySelector('.dist-resumen-card');
             if (resumen) {
-                resumen.textContent = textoDesignacion(ev);
+                let txt = textoDesignacion(ev);
+                if (!ev.error && st.disponibles.length === 0 && rows.length > 0) {
+                    txt += ' · Sin sucursales libres: el resto irá a Central';
+                }
+                resumen.textContent = txt;
                 resumen.style.color = ev.error ? '#dc3545' : '';
+            }
+
+            const btnAdd = card.querySelector('.btn-add-dist');
+            if (btnAdd) {
+                const habilitado = !ev.error && st.disponibles.length > 0;
+                btnAdd.disabled = !habilitado;
+                btnAdd.style.opacity = habilitado ? '' : '0.5';
+                btnAdd.style.cursor = habilitado ? '' : 'not-allowed';
+            }
+
+            if (!silencioso) {
+                if (ev.error && !lote._avisoErrorDesignacion) {
+                    lote._avisoErrorDesignacion = true;
+                    Swal.fire('Error', ev.error, 'error');
+                } else if (!ev.error) {
+                    lote._avisoErrorDesignacion = false;
+                }
+                if (!ev.error && rows.length > 0 && st.disponibles.length === 0 && !lote._avisoSinSucursales) {
+                    lote._avisoSinSucursales = true;
+                    Swal.fire('Información', 'Ya no hay sucursales disponibles para designar. El resto del lote irá a Central.', 'info');
+                } else if (st.disponibles.length > 0) {
+                    lote._avisoSinSucursales = false;
+                }
             }
             return ev.error;
         }
@@ -819,15 +911,15 @@
         function agregarFilaDistribucionCard(i, suPre, udsPre) {
             const card = tarjetaDesignacion(i);
             if (!card) return;
-            let suDef = parseInt(suPre, 10) || 0;
-            if (!suDef) {
-                const lista = Array.isArray(window.SUCURSALES_COMPRA) ? window.SUCURSALES_COMPRA : [];
-                const primeraNoCentral = lista.find(s => s.su_id != 1);
-                suDef = primeraNoCentral ? primeraNoCentral.su_id : (lista.length > 0 ? lista[0].su_id : 0);
+            const st = estadoFilas(i);
+            if (st.disponibles.length === 0) {
+                Swal.fire('Error', 'No hay sucursales disponibles para designar. El resto del lote irá a Central.', 'error');
+                return;
             }
+            // Nueva fila SIN sucursal precargada (placeholder) para que el usuario elija
             const cont = card.querySelector('.dist-filas-card');
             if (!cont) return;
-            cont.insertAdjacentHTML('beforeend', filaDistribucionCardHtml(i, suDef, udsPre));
+            cont.insertAdjacentHTML('beforeend', filaDistribucionCardHtml(i, 0, udsPre, Array.from(st.usadas), false, true));
             sincronizarDistribucionCard(i);
         }
 
@@ -878,24 +970,26 @@
     })();
 
     /** 🌐 Vinculación externa - maneja tanto botón como parámetros directos */
-    function handleSelectItem(param1, param2) {
-        // Si param1 es un número, es la nueva forma (id, nombre)
+    function handleSelectItem(param1, param2, param3) {
+        // Si param1 es un número, es la nueva forma (id, nombre, proveedor)
         // Si param1 es un elemento, es la forma antigua (button)
         if (typeof param1 === 'number' || (!isNaN(parseInt(param1)))) {
-            // Nueva forma: handleSelectItem(id, nombre)
+            // Nueva forma: handleSelectItem(id, nombre, proveedor)
             const id = param1;
             const nombre = param2;
+            const proveedor = param3 || '';
             if (typeof ModalManager !== 'undefined' && ModalManager.abrirModal) {
-                ModalManager.abrirModal(id, nombre);
+                ModalManager.abrirModal(id, nombre, proveedor);
             } else if (typeof abrirModal === 'function') {
-                abrirModal(id, nombre);
+                abrirModal(id, nombre, proveedor);
             }
         } else {
             // Forma antigua: handleSelectItem(button)
             const button = param1;
             ModalManager.abrirModal(
                 button.getAttribute("data-id"),
-                button.getAttribute("data-nombre")
+                button.getAttribute("data-nombre"),
+                button.getAttribute("data-proveedor") || ''
             );
         }
     }
@@ -3944,6 +4038,10 @@ class ProviderSearchManager {
 </script>
 <script src="<?php echo SERVER_URL; ?>views/script/ajax-tabla.js"></script>
 <script src="<?php echo SERVER_URL; ?>views/script/notificaciones.js"></script>
+<?php if (isset($_SESSION['rol_smp']) && (int)$_SESSION['rol_smp'] === 1 && !empty($_SESSION['voz_bienvenida_pendiente'])) { ?>
+<script>window.__SF_VOZ_BIENVENIDA_URL = "<?php echo SERVER_URL; ?>ajax/bienvenidaVozAjax.php";</script>
+<script src="<?php echo SERVER_URL; ?>views/script/vozBienvenida.js"></script>
+<?php } ?>
 
 <script src="<?php echo SERVER_URL; ?>views/script/script-base.js"></script>
 
